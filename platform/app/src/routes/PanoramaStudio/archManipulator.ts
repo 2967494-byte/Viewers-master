@@ -52,7 +52,16 @@ export function computeArchHandles(
   const u = normalize(up);
   const leftEnd = points[0];
   const rightEnd = points[points.length - 1];
-  const apex = curve ? curveFrame(curve, curve.length / 2, u).point : points[Math.floor(points.length / 2)];
+  const midIdx = Math.floor(points.length / 2);
+  const fallbackApex: Point3 =
+    points.length % 2 === 0
+      ? [
+          (points[midIdx - 1][0] + points[midIdx][0]) / 2,
+          (points[midIdx - 1][1] + points[midIdx][1]) / 2,
+          (points[midIdx - 1][2] + points[midIdx][2]) / 2,
+        ]
+      : points[midIdx];
+  const apex = curve ? curveFrame(curve, curve.length / 2, u).point : fallbackApex;
   const leftWidth = curve
     ? curveFrame(curve, curve.length * 0.25, u).point
     : points[Math.floor(points.length * 0.25)];
@@ -179,11 +188,13 @@ export function computeThicknessEnvelope(
 /**
  * Fit a clean, symmetric horseshoe arch (half-ellipse in the axial plane)
  * to raw detected/drawn points so cortical bumps never produce wavy side wings.
+ * Defaults to 10 points so the anterior apex uses a symmetric 2-point pair
+ * rather than a single sharp central vertex.
  */
 export function fitSmoothHorseshoeArch(
   detectedPoints: Point3[],
   up: Point3,
-  sampleCount = 9
+  sampleCount = 10
 ): Point3[] {
   if (!detectedPoints || detectedPoints.length < 3) return detectedPoints;
   const u = normalize(up);
@@ -232,7 +243,7 @@ export function fitSmoothHorseshoeArch(
   const halfW = clamp(den > 1e-4 ? num / den : fallbackHalfW, 18, 85);
 
   const apexOrigin = addScaled(addScaled(midEnds, rightDir, xCenter), backDir, yApex);
-  const count = Math.max(5, sampleCount % 2 === 0 ? sampleCount + 1 : sampleCount);
+  const count = Math.max(4, Math.round(sampleCount));
 
   const result: Point3[] = [];
   for (let i = 0; i < count; i++) {
@@ -242,4 +253,43 @@ export function fitSmoothHorseshoeArch(
     result.push(addScaled(addScaled(apexOrigin, rightDir, x), backDir, y));
   }
   return result;
+}
+
+/**
+ * Detect legacy auto-generated symmetric 9-point arches with a single central apex,
+ * so loading them upgrades to a symmetric 10-point (dual-anterior-point) arch without
+ * disturbing manually customized 9-point arches.
+ */
+export function isSymmetricSingleApexArch9(
+  points: Point3[],
+  up: Point3,
+  toleranceMm = 0.75
+): boolean {
+  if (!points || points.length !== 9) return false;
+  const u = normalize(up);
+  const leftEnd = points[0];
+  const rightEnd = points[8];
+  const apex = points[4];
+  const rightDir = safeNormalize(projectOrthogonal(subtract(rightEnd, leftEnd), u), [1, 0, 0]);
+  const midEnds: Point3 = [
+    (leftEnd[0] + rightEnd[0]) / 2,
+    (leftEnd[1] + rightEnd[1]) / 2,
+    (leftEnd[2] + rightEnd[2]) / 2,
+  ];
+  const orthoFallback = safeNormalize(cross(u, rightDir), [0, 1, 0]);
+  const backDir = safeNormalize(
+    projectOrthogonal(projectOrthogonal(subtract(midEnds, apex), u), rightDir),
+    orthoFallback
+  );
+
+  const xs = points.map(p => dot(subtract(p, apex), rightDir));
+  const ys = points.map(p => dot(subtract(p, apex), backDir));
+  if (ys[0] <= 5) return false;
+
+  for (let i = 0; i < 4; i++) {
+    const mirror = 8 - i;
+    if (Math.abs(ys[i] - ys[mirror]) > toleranceMm) return false;
+    if (Math.abs(xs[i] + xs[mirror]) > toleranceMm) return false;
+  }
+  return true;
 }

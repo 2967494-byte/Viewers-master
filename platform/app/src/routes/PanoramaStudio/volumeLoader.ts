@@ -369,6 +369,62 @@ function expandSeriesToFrames(instances: any[]): FrameDescriptor[] {
   return frames;
 }
 
+export const DEFAULT_TRANSIENT_RETRY_DELAYS_MS = [300, 800, 1500] as const;
+
+export function isRetryableLoadError(err: any): boolean {
+  if (!err) return true;
+  if (err.name === 'AbortError' || err.retryable === false) return false;
+  const status = Number(err.status ?? err.statusCode ?? err.$metadata?.httpStatusCode);
+  if (Number.isFinite(status) && status >= 400 && status < 500 && status !== 408 && status !== 429) {
+    return false;
+  }
+  return true;
+}
+
+function sleepAbortable(ms: number, signal?: AbortSignal): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(new DOMException('Cancelled', 'AbortError'));
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(new DOMException('Cancelled', 'AbortError'));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+}
+
+export async function retryTransient<T>(
+  fn: (attempt: number) => Promise<T>,
+  {
+    signal,
+    delaysMs = DEFAULT_TRANSIENT_RETRY_DELAYS_MS,
+  }: {
+    signal?: AbortSignal;
+    delaysMs?: readonly number[];
+  } = {}
+): Promise<T> {
+  let attempt = 0;
+  while (true) {
+    if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
+    try {
+      return await fn(attempt);
+    } catch (err) {
+      if (signal?.aborted || !isRetryableLoadError(err) || attempt >= delaysMs.length) {
+        throw err;
+      }
+      await sleepAbortable(delaysMs[attempt], signal);
+      attempt++;
+    }
+  }
+}
+
 export async function loadCompressedPanoramaVolume(
   s3Prefix: string,
   sourceVersion: string | number,
@@ -390,7 +446,7 @@ export async function loadCompressedPanoramaVolume(
         const pct = Math.min(18, 5 + Math.round((prog.loadedBytes / prog.totalBytes) * 13));
         onProgress('Чтение метаданных исследования…', pct);
       }
-      return s3FileService.getJsonObject(key, prog);
+      return retryTransient(() => s3FileService.getJsonObject(key, prog), { signal });
     },
     undefined,
     sourceVersion
@@ -436,10 +492,15 @@ export async function loadCompressedPanoramaVolume(
         const idx = nextIdx++;
         if (idx >= total) return;
         const fd = frameDescriptors[idx];
-        const req = imageLoader.loadImage(fd.imageId, {
-          additionalDetails: { volumeId: volumeTag },
-        } as any);
-        const image: any = await (req?.promise || req);
+        const image: any = await retryTransient(
+          async () => {
+            const req = imageLoader.loadImage(fd.imageId, {
+              additionalDetails: { volumeId: volumeTag },
+            } as any);
+            return await (req?.promise || req);
+          },
+          { signal }
+        );
         if (signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
 
         const pixelData = image.getPixelData?.();

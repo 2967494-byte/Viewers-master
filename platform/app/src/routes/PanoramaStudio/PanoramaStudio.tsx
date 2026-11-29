@@ -14,7 +14,11 @@ import {
 import { s3FileService } from '../../utils/S3FileService';
 import { validateViewerLaunch } from '../../utils/viewerLaunch';
 import StudyLoadingScreen from '../../components/StudyLoadingScreen/StudyLoadingScreen';
-import { loadCompressedPanoramaVolume, type LoadedPanoramaVolume } from './volumeLoader';
+import {
+  loadCompressedPanoramaVolume,
+  retryTransient,
+  type LoadedPanoramaVolume,
+} from './volumeLoader';
 import {
   exportCleanPanoramaPng,
   normalizeCropRect,
@@ -27,6 +31,7 @@ import {
   computeArchHandles,
   computeThicknessEnvelope,
   fitSmoothHorseshoeArch,
+  isSymmetricSingleApexArch9,
   scaleArchWidth,
   scaleArchWidthAndDepth,
   translateArch,
@@ -137,6 +142,10 @@ const PanoramaStudio: React.FC = () => {
 
   const [points, setPoints] = useState<Point3[]>([]);
   const [drawingMode, setDrawingMode] = useState(false);
+  const [drawingBackup, setDrawingBackup] = useState<{
+    points: Point3[];
+    coverageWarning: string;
+  } | null>(null);
   const [archEditMode, setArchEditMode] = useState<'whole' | 'points'>('whole');
   const [editingPoint, setEditingPoint] = useState(false);
   const [coverageWarning, setCoverageWarning] = useState('');
@@ -195,30 +204,38 @@ const PanoramaStudio: React.FC = () => {
     setAccessGranted(false);
     setArchReady(false);
     setInitialPanoDone(false);
+    setDrawingBackup(null);
     setLoadState({ text: 'Проверяем доступ к исследованию…', percent: 0, error: null });
 
     const run = async () => {
       try {
         if (!token) throw new Error('Не указан токен редактора панорам.');
         const url = resolvePanoramaEditorUrl(config, token);
-        const resp = await fetch(url, {
-          credentials: 'include',
-          signal: controller.signal,
-          referrerPolicy: 'no-referrer',
-          cache: 'no-store',
-          headers: { Accept: 'application/json' },
-        });
-        if (!resp.ok) {
-          let serverMsg = '';
-          try {
-            serverMsg = (await resp.json())?.message || '';
-          } catch {
-            // ignore
-          }
-          throw new Error(serverMsg || `Ошибка доступа к исследованию (${resp.status}).`);
-        }
-
-        const payload = await resp.json();
+        const payload = await retryTransient(
+          async () => {
+            const resp = await fetch(url, {
+              credentials: 'include',
+              signal: controller.signal,
+              referrerPolicy: 'no-referrer',
+              cache: 'no-store',
+              headers: { Accept: 'application/json' },
+            });
+            if (!resp.ok) {
+              let serverMsg = '';
+              try {
+                serverMsg = (await resp.json())?.message || '';
+              } catch {
+                // ignore
+              }
+              const httpErr: any = new Error(serverMsg || `Ошибка доступа к исследованию (${resp.status}).`);
+              httpErr.status = resp.status;
+              httpErr.retryable = resp.status >= 500 || resp.status === 408 || resp.status === 429;
+              throw httpErr;
+            }
+            return resp.json();
+          },
+          { signal: controller.signal }
+        );
         const launch = validateViewerLaunch(payload);
         if (controller.signal.aborted) return;
 
@@ -264,7 +281,10 @@ const PanoramaStudio: React.FC = () => {
 
         if (isValidArchPoints(saved.arch_points_3d)) {
           const rawPts = saved.arch_points_3d.map(p => [Number(p[0]), Number(p[1]), Number(p[2])] as Point3);
-          const pts = isV2 ? rawPts : fitSmoothHorseshoeArch(rawPts, loadedVol.up, 9);
+          const pts =
+            !isV2 || isSymmetricSingleApexArch9(rawPts, loadedVol.up)
+              ? fitSmoothHorseshoeArch(rawPts, loadedVol.up, 10)
+              : rawPts;
           setPoints(pts);
           const zTarget = Number.isFinite(Number(saved.sliceZ)) ? Number(saved.sliceZ) : pts[Math.floor(pts.length / 2)][2];
           setSliceIndex(loadedVol.sliceIndexForWorldZ(zTarget));
@@ -300,7 +320,7 @@ const PanoramaStudio: React.FC = () => {
             },
           });
           if (controller.signal.aborted) return;
-          const smoothPts = fitSmoothHorseshoeArch(arch.points, loadedVol.up, 9);
+          const smoothPts = fitSmoothHorseshoeArch(arch.points, loadedVol.up, 10);
           setPoints(smoothPts);
           setCoverageWarning(arch.coverageWarning || '');
           setSliceIndex(loadedVol.sliceIndexForWorldZ(arch.sliceZ));
@@ -517,10 +537,32 @@ const PanoramaStudio: React.FC = () => {
     [volume, axialBox, sliceIndex]
   );
 
+  const cancelManualDrawing = useCallback(() => {
+    if (drawingBackup) {
+      setPoints(drawingBackup.points);
+      setCoverageWarning(drawingBackup.coverageWarning);
+      setDrawingBackup(null);
+    }
+    setDrawingMode(false);
+  }, [drawingBackup]);
+
+  useEffect(() => {
+    if (!drawingMode) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        cancelManualDrawing();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [drawingMode, cancelManualDrawing]);
+
   const runAutoArch = async () => {
     if (!volume || archBusy) return;
     setArchBusy(true);
     setDrawingMode(false);
+    setDrawingBackup(null);
     setSaveToast(null);
     const controller = new AbortController();
     try {
@@ -529,7 +571,7 @@ const PanoramaStudio: React.FC = () => {
         bounds: volume.bounds,
         signal: controller.signal,
       });
-      const smoothPts = fitSmoothHorseshoeArch(arch.points, volume.up, 9);
+      const smoothPts = fitSmoothHorseshoeArch(arch.points, volume.up, 10);
       setPoints(smoothPts);
       setCoverageWarning(arch.coverageWarning || '');
       setSliceIndex(volume.sliceIndexForWorldZ(arch.sliceZ));
@@ -745,7 +787,7 @@ const PanoramaStudio: React.FC = () => {
             <span>Аксиальный вид</span>
             <span className="pano-studio-vp-meta">
               {drawingMode
-                ? 'Клик — точка, «Готово» — построить'
+                ? 'Клик — точка, «Готово» — построить, Esc — отмена'
                 : archEditMode === 'whole'
                   ? 'Тяните дугу / ручки · колесо — Z'
                   : 'Перетащите точки дуги · колесо — Z'}
@@ -778,6 +820,7 @@ const PanoramaStudio: React.FC = () => {
                 onDoubleClick={e => {
                   if (drawingMode && points.length >= 3) {
                     e.preventDefault();
+                    setDrawingBackup(null);
                     setDrawingMode(false);
                   }
                 }}
@@ -1011,6 +1054,14 @@ const PanoramaStudio: React.FC = () => {
                 <button
                   type="button"
                   className="pano-studio-btn"
+                  onClick={cancelManualDrawing}
+                  title="Вернуться к предыдущей дуге (Esc)"
+                >
+                  Отмена
+                </button>
+                <button
+                  type="button"
+                  className="pano-studio-btn"
                   disabled={!points.length}
                   onClick={() => setPoints(prev => prev.slice(0, -1))}
                 >
@@ -1020,7 +1071,10 @@ const PanoramaStudio: React.FC = () => {
                   type="button"
                   className="pano-studio-btn pano-studio-btn--purple"
                   disabled={points.length < 3}
-                  onClick={() => setDrawingMode(false)}
+                  onClick={() => {
+                    setDrawingBackup(null);
+                    setDrawingMode(false);
+                  }}
                 >
                   Готово ({points.length})
                 </button>
@@ -1056,6 +1110,10 @@ const PanoramaStudio: React.FC = () => {
                   className="pano-studio-btn"
                   disabled={!volume}
                   onClick={() => {
+                    setDrawingBackup({
+                      points: points.map(p => [...p] as Point3),
+                      coverageWarning,
+                    });
                     setPoints([]);
                     setCoverageWarning('');
                     setDrawingMode(true);

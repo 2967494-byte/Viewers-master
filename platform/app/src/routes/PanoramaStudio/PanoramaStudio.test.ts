@@ -9,13 +9,14 @@ jest.mock('../../utils/S3FileService', () => ({
 }));
 
 import { buildCurve, type Point3 } from '@ohif/extension-cornerstone/panorama';
-import { buildVolumeFromSlices } from './volumeLoader';
+import { buildVolumeFromSlices, retryTransient } from './volumeLoader';
 import { resolvePanoramaEditorUrl } from './resolveUrlHelper';
 import { computeExportDimensions, normalizeCropRect, renderPanoramaPixels } from './exportPanoramaPng';
 import {
   computeArchHandles,
   computeThicknessEnvelope,
   fitSmoothHorseshoeArch,
+  isSymmetricSingleApexArch9,
   scaleArchWidth,
   scaleArchWidthAndDepth,
   translateArch,
@@ -186,23 +187,74 @@ describe('PanoramaStudio helpers', () => {
       jagged.push([35 * Math.sin(th) + wobble, 50 * (1 - Math.cos(th)), 51.9]);
     }
 
-    const smooth = fitSmoothHorseshoeArch(jagged, up, 9);
-    expect(smooth).toHaveLength(9);
+    const smooth = fitSmoothHorseshoeArch(jagged, up);
+    expect(smooth).toHaveLength(10);
     // Planar Z preserved
     for (const pt of smooth) {
       expect(pt[2]).toBeCloseTo(51.9, 4);
     }
-    // Preserves R->L order and symmetry around central apex
-    expect(smooth[0][0]).toBeLessThan(0);
-    expect(smooth[8][0]).toBeGreaterThan(0);
-    expect(smooth[4][1]).toBeCloseTo(0, 1);
-    for (let i = 0; i < 4; i++) {
-      const mirror = 8 - i;
+    // Preserves R->L order, symmetric 2-point anterior apex (indices 4 & 5), and full mirror symmetry
+    const midX = 0.5 * (smooth[4][0] + smooth[5][0]);
+    expect(smooth[0][0]).toBeLessThan(smooth[9][0]);
+    expect(smooth[4][0]).toBeLessThan(smooth[5][0]);
+    expect(smooth[4][1]).toBeCloseTo(smooth[5][1], 4);
+    for (let i = 0; i < 5; i++) {
+      const mirror = 9 - i;
       expect(smooth[i][1]).toBeCloseTo(smooth[mirror][1], 4);
-      expect(smooth[i][0] - smooth[4][0]).toBeCloseTo(-(smooth[mirror][0] - smooth[4][0]), 4);
+      expect(smooth[i][0] - midX).toBeCloseTo(-(smooth[mirror][0] - midX), 4);
     }
+    // Detects legacy symmetric 9-point arches for seamless upgrade without altering asymmetric or 10-pt arches
+    const legacy9 = fitSmoothHorseshoeArch(jagged, up, 9);
+    expect(legacy9).toHaveLength(9);
+    expect(isSymmetricSingleApexArch9(legacy9, up)).toBe(true);
+    expect(isSymmetricSingleApexArch9(smooth, up)).toBe(false);
+    const custom9 = legacy9.map((p, idx) => (idx === 2 ? [p[0] + 6, p[1], p[2]] : p)) as Point3[];
+    expect(isSymmetricSingleApexArch9(custom9, up)).toBe(false);
+
     // Curve builds cleanly without self-intersections or cusps
     const c = buildCurve(smooth);
     expect(c.length).toBeGreaterThan(100);
+  });
+
+  test('retryTransient retries network failures and stops immediately on 4xx/AbortError', async () => {
+    let attempts = 0;
+    const ok = await retryTransient(
+      async () => {
+        attempts++;
+        if (attempts < 3) throw new TypeError('Failed to fetch');
+        return 'recovered';
+      },
+      { delaysMs: [1, 1, 1] }
+    );
+    expect(ok).toBe('recovered');
+    expect(attempts).toBe(3);
+
+    let err403Count = 0;
+    await expect(
+      retryTransient(
+        async () => {
+          err403Count++;
+          const err: any = new Error('Forbidden');
+          err.status = 403;
+          throw err;
+        },
+        { delaysMs: [1, 1] }
+      )
+    ).rejects.toThrow('Forbidden');
+    expect(err403Count).toBe(1);
+
+    let abortCount = 0;
+    const ctrl = new AbortController();
+    ctrl.abort();
+    await expect(
+      retryTransient(
+        async () => {
+          abortCount++;
+          return 'never';
+        },
+        { signal: ctrl.signal, delaysMs: [1, 1] }
+      )
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(abortCount).toBe(0);
   });
 });
