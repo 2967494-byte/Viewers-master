@@ -145,6 +145,33 @@
   background: #6b21a8;
 }
 
+.pano-studio-segmented {
+  display: inline-flex;
+  background: #0f172a;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
+  padding: 2px;
+  gap: 2px;
+}
+
+.pano-studio-seg-btn {
+  border: none;
+  background: transparent;
+  color: #94a3b8;
+  border-radius: 6px;
+  padding: 5px 10px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.pano-studio-seg-btn.active {
+  background: #7e22ce;
+  color: #fff;
+}
+
 .pano-studio-btn--active {
   background: #22c55e;
   border-color: #4ade80;

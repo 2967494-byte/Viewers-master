@@ -8,9 +8,17 @@ jest.mock('../../utils/S3FileService', () => ({
   s3FileService: { getObjectAsBlob: jest.fn(), getJsonObject: jest.fn() },
 }));
 
+import { buildCurve, type Point3 } from '@ohif/extension-cornerstone/panorama';
 import { buildVolumeFromSlices } from './volumeLoader';
 import { resolvePanoramaEditorUrl } from './resolveUrlHelper';
 import { normalizeCropRect, renderPanoramaPixels } from './exportPanoramaPng';
+import {
+  computeArchHandles,
+  computeThicknessEnvelope,
+  scaleArchWidth,
+  scaleArchWidthAndDepth,
+  translateArch,
+} from './archManipulator';
 
 describe('PanoramaStudio helpers', () => {
   test('resolvePanoramaEditorUrl prioritizes explicit panoResolveUrl, then derives from resolveUrl', () => {
@@ -106,5 +114,59 @@ describe('PanoramaStudio helpers', () => {
     expect(clamped!.w).toBeCloseTo(0.2, 5);
     expect(clamped!.h).toBeCloseTo(0.5, 5);
     expect(normalizeCropRect({ x: 0.1, y: 0.1, w: 0.005, h: 0.5 })).toBeNull();
+  });
+
+  test('archManipulator translates, scales width/depth around apex, and computes corridor envelope', () => {
+    const up: Point3 = [0, 0, 1];
+    const pts: Point3[] = [
+      [-30, 40, 5],
+      [-20, 15, 5],
+      [0, 0, 5],
+      [20, 15, 5],
+      [30, 40, 5],
+    ];
+    const curve = buildCurve(pts);
+    const handles = computeArchHandles(pts, curve, up);
+    expect(handles).not.toBeNull();
+    expect(handles!.apex[0]).toBeCloseTo(0, 3);
+    expect(handles!.apex[1]).toBeCloseTo(0, 3);
+    expect(handles!.leftEnd).toEqual([-30, 40, 5]);
+    expect(handles!.rightEnd).toEqual([30, 40, 5]);
+    expect(handles!.halfW).toBeCloseTo(30, 3);
+    expect(handles!.depth).toBeCloseTo(40, 3);
+
+    // Whole arch translation ignores Z component of drag delta
+    const moved = translateArch(pts, [0, 0, 5], [10, -5, 25], up);
+    expect(moved[0]).toEqual([-20, 35, 5]);
+    expect(moved[2]).toEqual([10, -5, 5]);
+
+    // Scale width by dragging right width handle outward (+15mm along +X)
+    const widened = scaleArchWidth(pts, handles!, 1, [20, 15, 5], [35, 15, 5], up);
+    // Apex stays anchored; ends widen by 1.5x -> ±45mm, keeping Y=40
+    expect(widened[2][0]).toBeCloseTo(0, 3);
+    expect(widened[0][0]).toBeCloseTo(-45, 3);
+    expect(widened[4][0]).toBeCloseTo(45, 3);
+    expect(widened[4][1]).toBeCloseTo(40, 3);
+
+    // Scale width & depth by dragging left end outward (-15mm along X) and deeper (+20mm along Y)
+    const stretched = scaleArchWidthAndDepth(pts, handles!, -1, [-30, 40, 5], [-45, 60, 5], up);
+    expect(stretched[2][0]).toBeCloseTo(0, 3);
+    expect(stretched[2][1]).toBeCloseTo(0, 3);
+    expect(stretched[2][2]).toBeCloseTo(5, 3);
+    expect(stretched[0][0]).toBeCloseTo(-45, 3);
+    expect(stretched[0][1]).toBeCloseTo(60, 3);
+    expect(stretched[4][0]).toBeCloseTo(45, 3);
+    expect(stretched[4][1]).toBeCloseTo(60, 3);
+
+    // Thickness corridor produces outer/inner polylines offset by +/- thickness/2
+    const env = computeThicknessEnvelope(curve, up, 20, 12);
+    expect(env.outer).toHaveLength(12);
+    expect(env.inner).toHaveLength(12);
+    const sep = Math.hypot(
+      env.outer[0][0] - env.inner[0][0],
+      env.outer[0][1] - env.inner[0][1],
+      env.outer[0][2] - env.inner[0][2]
+    );
+    expect(sep).toBeCloseTo(20, 2);
   });
 });

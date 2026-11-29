@@ -22,6 +22,13 @@ import {
   type VoiRange,
 } from './exportPanoramaPng';
 import { resolvePanoramaEditorUrl } from './resolveUrlHelper';
+import {
+  computeArchHandles,
+  computeThicknessEnvelope,
+  scaleArchWidth,
+  scaleArchWidthAndDepth,
+  translateArch,
+} from './archManipulator';
 import './PanoramaStudio.css';
 
 type EditorMetadata = {
@@ -125,6 +132,7 @@ const PanoramaStudio: React.FC = () => {
 
   const [points, setPoints] = useState<Point3[]>([]);
   const [drawingMode, setDrawingMode] = useState(false);
+  const [archEditMode, setArchEditMode] = useState<'whole' | 'points'>('whole');
   const [editingPoint, setEditingPoint] = useState(false);
   const [coverageWarning, setCoverageWarning] = useState('');
 
@@ -133,7 +141,7 @@ const PanoramaStudio: React.FC = () => {
   const [centerMm, setCenterMm] = useState(0);
 
   const [thickness, setThickness] = useState(20);
-  const [heightMm, setHeightMm] = useState(80);
+  const [heightMm, setHeightMm] = useState(140);
   const [mipBlend, setMipBlend] = useState(0);
   const [sharpness, setSharpness] = useState(5);
   const [range, setRange] = useState<VoiRange>({ lower: -500, upper: 2500 });
@@ -225,7 +233,7 @@ const PanoramaStudio: React.FC = () => {
         if (typeof saved.thickness === 'number' && saved.thickness >= 1 && saved.thickness <= 30) {
           setThickness(saved.thickness);
         }
-        if (typeof saved.heightMm === 'number' && [60, 80, 100, 120, 140].includes(saved.heightMm)) {
+        if (typeof saved.heightMm === 'number' && [60, 80, 100, 120, 140, 160].includes(saved.heightMm)) {
           setHeightMm(saved.heightMm);
         }
         if (typeof saved.mipBlend === 'number') {
@@ -565,6 +573,60 @@ const PanoramaStudio: React.FC = () => {
     return src.map(projectWorldToSvg).filter(Boolean) as [number, number][];
   }, [curve, points, projectWorldToSvg]);
 
+  const thicknessEnvelope = useMemo(() => {
+    if (!volume || !curve || drawingMode) return { outer: [] as [number, number][], inner: [] as [number, number][] };
+    const env = computeThicknessEnvelope(curve, volume.up, thickness, 48);
+    return {
+      outer: env.outer.map(projectWorldToSvg).filter(Boolean) as [number, number][],
+      inner: env.inner.map(projectWorldToSvg).filter(Boolean) as [number, number][],
+    };
+  }, [volume, curve, drawingMode, thickness, projectWorldToSvg]);
+
+  const archHandles = useMemo(() => {
+    if (!volume || drawingMode || archEditMode !== 'whole') return null;
+    return computeArchHandles(points, curve, volume.up);
+  }, [volume, drawingMode, archEditMode, points, curve]);
+
+  const beginArchDrag = useCallback(
+    (ev: React.PointerEvent<Element>, computeNext: (startWorld: Point3, curWorld: Point3) => Point3[]) => {
+      if (ev.button !== 0 || !volume) return;
+      ev.preventDefault();
+      ev.stopPropagation();
+      const start = svgClientToWorld(ev.clientX, ev.clientY);
+      if (!start) return;
+      const capturedEl = ev.currentTarget as Element & {
+        setPointerCapture?: (id: number) => void;
+        releasePointerCapture?: (id: number) => void;
+        hasPointerCapture?: (id: number) => boolean;
+      };
+      try {
+        capturedEl.setPointerCapture?.(ev.pointerId);
+      } catch {
+        // ignore if unsupported in synthetic events
+      }
+      setEditingPoint(true);
+      draggingRef.current = {
+        pointerId: ev.pointerId,
+        move: mv => {
+          const cur = svgClientToWorld(mv.clientX, mv.clientY);
+          if (!cur) return;
+          setPoints(computeNext(start, cur));
+        },
+        finish: () => {
+          try {
+            if (capturedEl.hasPointerCapture?.(ev.pointerId)) {
+              capturedEl.releasePointerCapture?.(ev.pointerId);
+            }
+          } catch {
+            // ignore
+          }
+          setEditingPoint(false);
+        },
+      };
+    },
+    [volume, svgClientToWorld]
+  );
+
   const sectionLineEnds = useMemo(() => {
     if (!curve || !volume || drawingMode) return null;
     const { point, normal } = curveFrame(curve, Math.max(0, Math.min(curve.length, centerMm)), volume.up);
@@ -646,7 +708,11 @@ const PanoramaStudio: React.FC = () => {
           <div className="pano-studio-vp-header">
             <span>Аксиальный вид</span>
             <span className="pano-studio-vp-meta">
-              {drawingMode ? 'Клик — точка, «Готово» — построить' : 'Перетащите точки дуги · колесо — Z'}
+              {drawingMode
+                ? 'Клик — точка, «Готово» — построить'
+                : archEditMode === 'whole'
+                  ? 'Тяните дугу / ручки · колесо — Z'
+                  : 'Перетащите точки дуги · колесо — Z'}
             </span>
           </div>
           {coverageWarning && <div className="pano-studio-warning">{coverageWarning}</div>}
@@ -680,6 +746,26 @@ const PanoramaStudio: React.FC = () => {
                   }
                 }}
               >
+                {thicknessEnvelope.outer.length > 1 && (
+                  <polyline
+                    points={thicknessEnvelope.outer.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')}
+                    fill="none"
+                    stroke="rgba(56, 217, 255, 0.35)"
+                    strokeWidth="1.2"
+                    strokeDasharray="4 3"
+                    pointerEvents="none"
+                  />
+                )}
+                {thicknessEnvelope.inner.length > 1 && (
+                  <polyline
+                    points={thicknessEnvelope.inner.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')}
+                    fill="none"
+                    stroke="rgba(56, 217, 255, 0.35)"
+                    strokeWidth="1.2"
+                    strokeDasharray="4 3"
+                    pointerEvents="none"
+                  />
+                )}
                 {sectionLineEnds && (
                   <line
                     x1={sectionLineEnds.a[0]}
@@ -699,42 +785,163 @@ const PanoramaStudio: React.FC = () => {
                     pointerEvents="none"
                   />
                 )}
-                {points.map((pt, idx) => {
-                  const pos = projectWorldToSvg(pt);
-                  if (!pos) return null;
+                {!drawingMode && archEditMode === 'whole' && projectedPath.length > 1 && volume && (
+                  <polyline
+                    points={projectedPath.map(p => `${p[0].toFixed(1)},${p[1].toFixed(1)}`).join(' ')}
+                    fill="none"
+                    stroke="transparent"
+                    strokeWidth="14"
+                    style={{ cursor: 'move' }}
+                    onClick={ev => ev.stopPropagation()}
+                    onPointerDown={ev => {
+                      const origPts = points.map(p => [...p] as Point3);
+                      beginArchDrag(ev, (start, cur) => translateArch(origPts, start, cur, volume.up));
+                    }}
+                  />
+                )}
+                {archHandles && volume && (() => {
+                  const pApex = projectWorldToSvg(archHandles.apex);
+                  const pLeftEnd = projectWorldToSvg(archHandles.leftEnd);
+                  const pRightEnd = projectWorldToSvg(archHandles.rightEnd);
+                  const pLeftWidth = projectWorldToSvg(archHandles.leftWidth);
+                  const pRightWidth = projectWorldToSvg(archHandles.rightWidth);
+                  const origPts = points.map(p => [...p] as Point3);
+                  const snapHandles = archHandles;
                   return (
-                    <circle
-                      key={idx}
-                      cx={pos[0]}
-                      cy={pos[1]}
-                      r="6"
-                      fill="#0f172a"
-                      stroke="#67e8f9"
-                      strokeWidth="2"
-                      style={{ cursor: 'grab' }}
-                      onClick={ev => ev.stopPropagation()}
-                      onPointerDown={ev => {
-                        if (ev.button !== 0 || !volume) return;
-                        ev.preventDefault();
-                        ev.stopPropagation();
-                        const start = svgClientToWorld(ev.clientX, ev.clientY);
-                        if (!start) return;
-                        const orig = [...pt] as Point3;
-                        setEditingPoint(true);
-                        draggingRef.current = {
-                          pointerId: ev.pointerId,
-                          move: mv => {
-                            const cur = svgClientToWorld(mv.clientX, mv.clientY);
-                            if (!cur) return;
-                            const nextPt = movePointInArchPlane(orig, start, cur, volume.up);
-                            setPoints(prev => prev.map((item, i) => (i === idx ? nextPt : item)));
-                          },
-                          finish: () => setEditingPoint(false),
-                        };
-                      }}
-                    />
+                    <>
+                      {([
+                        [pLeftWidth, -1 as const],
+                        [pRightWidth, 1 as const],
+                      ] as const).map(
+                        ([pos, side], idx) =>
+                          pos && (
+                            <g
+                              key={`width-${idx}`}
+                              style={{ cursor: 'ew-resize' }}
+                              onClick={ev => ev.stopPropagation()}
+                              onPointerDown={ev =>
+                                beginArchDrag(ev, (start, cur) =>
+                                  scaleArchWidth(origPts, snapHandles, side, start, cur, volume.up)
+                                )
+                              }
+                            >
+                              <circle
+                                cx={pos[0]}
+                                cy={pos[1]}
+                                r="8"
+                                fill="#f97316"
+                                stroke="#ffffff"
+                                strokeWidth="2"
+                              >
+                                <title>Изменить ширину дуги</title>
+                              </circle>
+                              <text
+                                x={pos[0]}
+                                y={pos[1] + 0.5}
+                                fill="#ffffff"
+                                fontSize="10"
+                                fontWeight="700"
+                                textAnchor="middle"
+                                dominantBaseline="central"
+                                pointerEvents="none"
+                              >
+                                ↔
+                              </text>
+                            </g>
+                          )
+                      )}
+                      {([
+                        [pLeftEnd, -1 as const],
+                        [pRightEnd, 1 as const],
+                      ] as const).map(
+                        ([pos, side], idx) =>
+                          pos && (
+                            <g
+                              key={`end-${idx}`}
+                              style={{ cursor: 'nwse-resize' }}
+                              onClick={ev => ev.stopPropagation()}
+                              onPointerDown={ev =>
+                                beginArchDrag(ev, (start, cur) =>
+                                  scaleArchWidthAndDepth(
+                                    origPts,
+                                    snapHandles,
+                                    side,
+                                    start,
+                                    cur,
+                                    volume.up
+                                  )
+                                )
+                              }
+                            >
+                              <circle
+                                cx={pos[0]}
+                                cy={pos[1]}
+                                r="8"
+                                fill="#d946ef"
+                                stroke="#ffffff"
+                                strokeWidth="2.2"
+                              >
+                                <title>Изменить ширину и глубину дуги</title>
+                              </circle>
+                              <circle
+                                cx={pos[0]}
+                                cy={pos[1]}
+                                r="2.5"
+                                fill="#ffffff"
+                                pointerEvents="none"
+                              />
+                            </g>
+                          )
+                      )}
+                      {pApex && (
+                        <circle
+                          cx={pApex[0]}
+                          cy={pApex[1]}
+                          r="9"
+                          fill="#ef4444"
+                          stroke="#ffffff"
+                          strokeWidth="2.2"
+                          style={{ cursor: 'move' }}
+                          onClick={ev => ev.stopPropagation()}
+                          onPointerDown={ev =>
+                            beginArchDrag(ev, (start, cur) =>
+                              translateArch(origPts, start, cur, volume.up)
+                            )
+                          }
+                        >
+                          <title>Переместить всю дугу</title>
+                        </circle>
+                      )}
+                    </>
                   );
-                })}
+                })()}
+                {(drawingMode || archEditMode === 'points') &&
+                  points.map((pt, idx) => {
+                    const pos = projectWorldToSvg(pt);
+                    if (!pos) return null;
+                    return (
+                      <circle
+                        key={idx}
+                        cx={pos[0]}
+                        cy={pos[1]}
+                        r="6"
+                        fill="#0f172a"
+                        stroke="#67e8f9"
+                        strokeWidth="2"
+                        style={{ cursor: 'grab' }}
+                        onClick={ev => ev.stopPropagation()}
+                        onPointerDown={ev => {
+                          if (!volume) return;
+                          const orig = [...pt] as Point3;
+                          const origPts = points.map(p => [...p] as Point3);
+                          beginArchDrag(ev, (start, cur) => {
+                            const nextPt = movePointInArchPlane(orig, start, cur, volume.up);
+                            return origPts.map((item, i) => (i === idx ? nextPt : item));
+                          });
+                        }}
+                      />
+                    );
+                  })}
               </svg>
             )}
 
@@ -784,6 +991,22 @@ const PanoramaStudio: React.FC = () => {
               </>
             ) : (
               <>
+                <div className="pano-studio-segmented" role="group" aria-label="Режим правки дуги">
+                  <button
+                    type="button"
+                    className={`pano-studio-seg-btn ${archEditMode === 'whole' ? 'active' : ''}`}
+                    onClick={() => setArchEditMode('whole')}
+                  >
+                    Цельная дуга
+                  </button>
+                  <button
+                    type="button"
+                    className={`pano-studio-seg-btn ${archEditMode === 'points' ? 'active' : ''}`}
+                    onClick={() => setArchEditMode('points')}
+                  >
+                    По точкам
+                  </button>
+                </div>
                 <button
                   type="button"
                   className="pano-studio-btn"
@@ -865,7 +1088,7 @@ const PanoramaStudio: React.FC = () => {
                     value={heightMm}
                     onChange={e => setHeightMm(Number(e.target.value))}
                   >
-                    {[60, 80, 100, 120, 140].map(v => (
+                    {[60, 80, 100, 120, 140, 160].map(v => (
                       <option key={v} value={v}>
                         {v} мм
                       </option>
