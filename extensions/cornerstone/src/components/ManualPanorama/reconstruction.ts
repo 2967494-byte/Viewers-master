@@ -286,6 +286,7 @@ export async function reconstructPanorama({
   sample,
   thickness,
   heightMm,
+  bottomOffsetMm,
   mode = 'mean',
   mipBlend,
   maxWidth = 1000,
@@ -299,6 +300,7 @@ export async function reconstructPanorama({
   sample: Sampler;
   thickness: number;
   heightMm: number;
+  bottomOffsetMm?: number;
   mode?: 'mean' | 'mip';
   mipBlend?: number;
   maxWidth?: number;
@@ -313,6 +315,8 @@ export async function reconstructPanorama({
   const count = thickness <= 0 ? 1 : Math.min(41, Math.max(3, Math.ceil(thickness / 0.35) + 1));
   const useBlend = typeof mipBlend === 'number' && Number.isFinite(mipBlend);
   const blend = useBlend ? Math.max(0, Math.min(1, mipBlend)) : 0;
+  const hasBottom = typeof bottomOffsetMm === 'number' && Number.isFinite(bottomOffsetMm);
+  const initialTopMm = hasBottom ? bottomOffsetMm + heightMm : heightMm / 2;
   const checkpoint = reconstructionWork(signal);
   let reported = -1;
   for (let x = 0; x < width; x++) {
@@ -331,7 +335,9 @@ export async function reconstructPanorama({
       );
     });
     for (let y = 0; y < height; y++) {
-      const vertical = (0.5 - y / (height - 1)) * heightMm;
+      const vertical = hasBottom
+        ? bottomOffsetMm + (1 - y / (height - 1)) * heightMm
+        : (0.5 - y / (height - 1)) * heightMm;
       let sum = 0,
         maxVal = -Infinity,
         valid = 0;
@@ -367,7 +373,14 @@ export async function reconstructPanorama({
   checkCancelled(signal);
   onProgress(100);
   checkCancelled(signal);
-  return trimEmptyRasterRows({ pixels, width, height, widthMm: curve.length, heightMm });
+  return trimEmptyRasterRows({
+    pixels,
+    width,
+    height,
+    widthMm: curve.length,
+    heightMm,
+    topMm: initialTopMm,
+  });
 }
 
 type SectionParameters = {
@@ -376,6 +389,7 @@ type SectionParameters = {
   sample: Sampler;
   distance: number;
   heightMm: number;
+  bottomOffsetMm?: number;
   widthMm?: number;
   tilt?: number;
 };
@@ -387,20 +401,32 @@ function prepareSection({
   sample,
   distance: mm,
   heightMm,
+  bottomOffsetMm,
   widthMm = 60,
   tilt = 0,
 }: SectionParameters) {
   if (!Number.isFinite(mm) || mm < 0 || mm > curve.length) return null;
   const width = Math.ceil(widthMm / 0.5) + 1,
     height = Math.ceil(heightMm / 0.5) + 1;
+  const hasBottom = typeof bottomOffsetMm === 'number' && Number.isFinite(bottomOffsetMm);
+  const initialTopMm = hasBottom ? bottomOffsetMm + heightMm : heightMm / 2;
   const { point, normal, vertical } = sectionFrame(curve, mm, up, tilt);
   const rays = Array.from({ length: width }, (_, x) => {
     const horizontal = (x / (width - 1) - 0.5) * widthMm;
     return samplingLine(sample, point.map((v, i) => v + normal[i] * horizontal) as Point3, vertical);
   });
-  const raster: Raster = { pixels: new Float32Array(width * height), width, height, widthMm, heightMm };
+  const raster: Raster = {
+    pixels: new Float32Array(width * height),
+    width,
+    height,
+    widthMm,
+    heightMm,
+    topMm: initialTopMm,
+  };
   const row = (y: number) => {
-    const vPos = (0.5 - y / (height - 1)) * heightMm;
+    const vPos = hasBottom
+      ? bottomOffsetMm + (1 - y / (height - 1)) * heightMm
+      : (0.5 - y / (height - 1)) * heightMm;
     for (let x = 0; x < width; x++) raster.pixels[y * width + x] = rays[x](vPos);
   };
   return { raster, row };
@@ -421,6 +447,7 @@ export async function reconstructSingleSection({
   sample,
   distanceMm,
   heightMm,
+  bottomOffsetMm,
   widthMm = 60,
   signal,
 }: {
@@ -429,12 +456,21 @@ export async function reconstructSingleSection({
   sample: Sampler;
   distanceMm: number;
   heightMm: number;
+  bottomOffsetMm?: number;
   widthMm?: number;
   signal: AbortSignal;
 }): Promise<Raster | null> {
   const checkpoint = reconstructionWork(signal);
   checkCancelled(signal);
-  const section = prepareSection({ curve, up, sample, distance: distanceMm, heightMm, widthMm });
+  const section = prepareSection({
+    curve,
+    up,
+    sample,
+    distance: distanceMm,
+    heightMm,
+    bottomOffsetMm,
+    widthMm,
+  });
   if (!section) return null;
   for (let y = 0; y < section.raster.height; y++) {
     section.row(y);
@@ -442,7 +478,7 @@ export async function reconstructSingleSection({
     if (pause) await pause;
   }
   checkCancelled(signal);
-  return section.raster;
+  return trimEmptyRasterRows(section.raster);
 }
 
 export async function reconstructSections({

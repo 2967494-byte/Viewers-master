@@ -15,6 +15,7 @@ import { normalizeCropRect, renderPanoramaPixels } from './exportPanoramaPng';
 import {
   computeArchHandles,
   computeThicknessEnvelope,
+  fitSmoothHorseshoeArch,
   scaleArchWidth,
   scaleArchWidthAndDepth,
   translateArch,
@@ -168,5 +169,35 @@ describe('PanoramaStudio helpers', () => {
       env.outer[0][2] - env.inner[0][2]
     );
     expect(sep).toBeCloseTo(20, 2);
+  });
+
+  test('fitSmoothHorseshoeArch turns wavy/jagged points into a clean symmetric U-arch', () => {
+    const up: Point3 = [0, 0, 1];
+    // Raw jagged arch mimicking cortical bumps along the wings (halfW~35, depth~50 at z=51.9)
+    const jagged: Point3[] = [];
+    for (let i = 0; i < 15; i++) {
+      const th = (i / 14 - 0.5) * Math.PI;
+      const wobble = (i % 2 === 0 ? 1 : -1) * (Math.abs(th) > 0.3 ? 4.5 : 0.8);
+      jagged.push([35 * Math.sin(th) + wobble, 50 * (1 - Math.cos(th)), 51.9]);
+    }
+
+    const smooth = fitSmoothHorseshoeArch(jagged, up, 9);
+    expect(smooth).toHaveLength(9);
+    // Planar Z preserved
+    for (const pt of smooth) {
+      expect(pt[2]).toBeCloseTo(51.9, 4);
+    }
+    // Preserves R->L order and symmetry around central apex
+    expect(smooth[0][0]).toBeLessThan(0);
+    expect(smooth[8][0]).toBeGreaterThan(0);
+    expect(smooth[4][1]).toBeCloseTo(0, 1);
+    for (let i = 0; i < 4; i++) {
+      const mirror = 8 - i;
+      expect(smooth[i][1]).toBeCloseTo(smooth[mirror][1], 4);
+      expect(smooth[i][0] - smooth[4][0]).toBeCloseTo(-(smooth[mirror][0] - smooth[4][0]), 4);
+    }
+    // Curve builds cleanly without self-intersections or cusps
+    const c = buildCurve(smooth);
+    expect(c.length).toBeGreaterThan(100);
   });
 });

@@ -442,3 +442,27 @@ it('tilts real samples and the CPR intersection about the fixed anchor, includin
     expect(coordinates[coordinates.length-1][0]).toBeLessThan(100);
   }
 });
+
+it('anchors vertical sampling upward from bottomOffsetMm and preserves exact topMm', async () => {
+  // Arch sits at z=50; bottomOffsetMm=-50 anchors bottom row at z=0 and top of 120mm slab at z=120
+  const curve = buildCurve([
+    [0, 0, 50],
+    [10, 0, 50],
+    [20, 0, 50],
+  ]);
+  const raster = await reconstructPanorama({
+    curve,
+    up: [0, 0, 1],
+    sample: (_x, _y, z) => z,
+    thickness: 0,
+    heightMm: 120,
+    bottomOffsetMm: -50,
+    maxHeight: 520,
+    signal: new AbortController().signal,
+  });
+  expect(raster.topMm).toBeCloseTo(70, 3);
+  expect(raster.heightMm).toBeCloseTo(120, 3);
+  // Top row samples z = 50 + 70 = 120; bottom row samples z = 50 - 50 = 0
+  expect(raster.pixels[0]).toBeCloseTo(120, 3);
+  expect(raster.pixels[(raster.height - 1) * raster.width]).toBeCloseTo(0, 3);
+});

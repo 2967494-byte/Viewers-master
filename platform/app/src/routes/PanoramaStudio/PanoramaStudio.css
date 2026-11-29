@@ -181,10 +181,10 @@
 .pano-studio-main {
   flex: 1;
   min-height: 0;
-  padding: 14px;
+  padding: 12px;
   display: grid;
-  grid-template-columns: 420px 210px 1fr;
-  gap: 14px;
+  grid-template-columns: 360px 180px 1fr;
+  gap: 12px;
   position: relative;
 }
 
@@ -305,13 +305,14 @@
 .pano-studio-top-strip {
   position: absolute;
   top: 10px;
-  left: 12px;
-  right: 12px;
+  left: 10px;
+  right: 10px;
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
-  padding: 8px 12px;
+  gap: 8px;
+  padding: 7px 10px;
   background: rgba(15, 23, 42, 0.82);
   backdrop-filter: blur(8px);
   border: 1px solid var(--ps-border);
@@ -319,11 +320,24 @@
   z-index: 6;
 }
 
+.pano-studio-top-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pano-studio-top-strip .pano-studio-btn {
+  padding: 5px 10px;
+  font-size: 12px;
+}
+
 .pano-studio-tune-strip {
   display: grid;
-  grid-template-columns: repeat(4, minmax(110px, 1fr));
-  gap: 14px;
-  padding: 10px 14px;
+  grid-template-columns: repeat(4, minmax(90px, 1fr));
+  gap: 10px;
+  padding: 8px 12px;
   border-top: 1px solid var(--ps-border);
   background: rgba(15, 15, 18, 0.94);
   flex-shrink: 0;
@@ -333,14 +347,22 @@
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
 }
 
 .pano-studio-slider-head {
   display: flex;
   justify-content: space-between;
   align-items: center;
+  gap: 6px;
   font-size: 11px;
   color: var(--ps-dim);
+}
+
+.pano-studio-slider-head label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .pano-studio-val-badge {
@@ -387,28 +409,9 @@
   border-bottom: 1px solid rgba(251, 191, 36, 0.25);
 }
 
-.pano-studio-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(9, 9, 11, 0.94);
-  z-index: 100;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 14px;
-  padding: 24px;
-  text-align: center;
-}
-
-.pano-studio-overlay progress {
-  width: 280px;
-  height: 8px;
-}
-
-@media (max-width: 1100px) {
+@media (max-width: 1200px) {
   .pano-studio-main {
-    grid-template-columns: 340px 180px 1fr;
+    grid-template-columns: 320px 160px 1fr;
   }
   .pano-studio-tune-strip {
     grid-template-columns: repeat(2, minmax(120px, 1fr));

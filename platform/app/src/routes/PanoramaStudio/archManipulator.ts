@@ -175,3 +175,71 @@ export function computeThicknessEnvelope(
   }
   return { outer, inner };
 }
+
+/**
+ * Fit a clean, symmetric horseshoe arch (half-ellipse in the axial plane)
+ * to raw detected/drawn points so cortical bumps never produce wavy side wings.
+ */
+export function fitSmoothHorseshoeArch(
+  detectedPoints: Point3[],
+  up: Point3,
+  sampleCount = 9
+): Point3[] {
+  if (!detectedPoints || detectedPoints.length < 3) return detectedPoints;
+  const u = normalize(up);
+  const leftEnd = detectedPoints[0];
+  const rightEnd = detectedPoints[detectedPoints.length - 1];
+  const rightDir = safeNormalize(projectOrthogonal(subtract(rightEnd, leftEnd), u), [1, 0, 0]);
+
+  const midEnds: Point3 = [
+    (leftEnd[0] + rightEnd[0]) / 2,
+    (leftEnd[1] + rightEnd[1]) / 2,
+    (leftEnd[2] + rightEnd[2]) / 2,
+  ];
+  const midRaw = detectedPoints[Math.floor(detectedPoints.length / 2)];
+  const orthoFallback = safeNormalize(cross(u, rightDir), [0, 1, 0]);
+  const backDir = safeNormalize(
+    projectOrthogonal(projectOrthogonal(subtract(midEnds, midRaw), u), rightDir),
+    orthoFallback
+  );
+
+  const xs = detectedPoints.map(p => dot(subtract(p, midEnds), rightDir));
+  const ys = detectedPoints.map(p => dot(subtract(p, midEnds), backDir));
+
+  const yApex = Math.min(...ys);
+  const yBack = Math.max(yApex + 20, (ys[0] + ys[ys.length - 1]) / 2);
+  const depth = clamp(yBack - yApex, 20, 110);
+
+  let antSum = 0;
+  let antCount = 0;
+  for (let i = 0; i < detectedPoints.length; i++) {
+    if (ys[i] <= yApex + depth * 0.15) {
+      antSum += xs[i];
+      antCount++;
+    }
+  }
+  const xCenter = antCount > 0 ? 0.5 * (antSum / antCount) : 0;
+
+  let num = 0;
+  let den = 0;
+  for (let i = 0; i < detectedPoints.length; i++) {
+    const v = clamp((ys[i] - yApex) / depth, 0, 1);
+    const sinTheta = Math.sqrt(Math.max(0, 1 - (1 - v) * (1 - v)));
+    num += Math.abs(xs[i] - xCenter) * sinTheta;
+    den += sinTheta * sinTheta;
+  }
+  const fallbackHalfW = (Math.max(...xs) - Math.min(...xs)) / 2;
+  const halfW = clamp(den > 1e-4 ? num / den : fallbackHalfW, 18, 85);
+
+  const apexOrigin = addScaled(addScaled(midEnds, rightDir, xCenter), backDir, yApex);
+  const count = Math.max(5, sampleCount % 2 === 0 ? sampleCount + 1 : sampleCount);
+
+  const result: Point3[] = [];
+  for (let i = 0; i < count; i++) {
+    const theta = (i / (count - 1) - 0.5) * Math.PI;
+    const x = halfW * Math.sin(theta);
+    const y = depth * (1 - Math.cos(theta));
+    result.push(addScaled(addScaled(apexOrigin, rightDir, x), backDir, y));
+  }
+  return result;
+}

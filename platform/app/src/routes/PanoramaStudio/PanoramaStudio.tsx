@@ -13,6 +13,7 @@ import {
 } from '@ohif/extension-cornerstone/panorama';
 import { s3FileService } from '../../utils/S3FileService';
 import { validateViewerLaunch } from '../../utils/viewerLaunch';
+import StudyLoadingScreen from '../../components/StudyLoadingScreen/StudyLoadingScreen';
 import { loadCompressedPanoramaVolume, type LoadedPanoramaVolume } from './volumeLoader';
 import {
   exportCleanPanoramaPng,
@@ -25,6 +26,7 @@ import { resolvePanoramaEditorUrl } from './resolveUrlHelper';
 import {
   computeArchHandles,
   computeThicknessEnvelope,
+  fitSmoothHorseshoeArch,
   scaleArchWidth,
   scaleArchWidthAndDepth,
   translateArch,
@@ -123,10 +125,13 @@ const PanoramaStudio: React.FC = () => {
   const config = (window as any).config || {};
 
   const [loadState, setLoadState] = useState<{ text: string; percent: number; error: string | null }>({
-    text: 'Подключение к исследованию…',
-    percent: 2,
+    text: 'Проверяем доступ к исследованию…',
+    percent: 0,
     error: null,
   });
+  const [accessGranted, setAccessGranted] = useState(false);
+  const [archReady, setArchReady] = useState(false);
+  const [initialPanoDone, setInitialPanoDone] = useState(false);
   const [volume, setVolume] = useState<LoadedPanoramaVolume | null>(null);
   const [editorMeta, setEditorMeta] = useState<EditorMetadata | null>(null);
 
@@ -141,7 +146,7 @@ const PanoramaStudio: React.FC = () => {
   const [centerMm, setCenterMm] = useState(0);
 
   const [thickness, setThickness] = useState(20);
-  const [heightMm, setHeightMm] = useState(140);
+  const [heightMm, setHeightMm] = useState(120);
   const [mipBlend, setMipBlend] = useState(0);
   const [sharpness, setSharpness] = useState(5);
   const [range, setRange] = useState<VoiRange>({ lower: -500, upper: 2500 });
@@ -187,7 +192,10 @@ const PanoramaStudio: React.FC = () => {
     const controller = new AbortController();
     s3FileService.clearStudyAccess();
     setVolume(null);
-    setLoadState({ text: 'Получение доступа к исследованию…', percent: 3, error: null });
+    setAccessGranted(false);
+    setArchReady(false);
+    setInitialPanoDone(false);
+    setLoadState({ text: 'Проверяем доступ к исследованию…', percent: 0, error: null });
 
     const run = async () => {
       try {
@@ -217,23 +225,27 @@ const PanoramaStudio: React.FC = () => {
         const ed: EditorMetadata = payload.editor;
         if (!ed || !ed.saveUrl) throw new Error('В ответе сервера отсутствуют метаданные редактора.');
         setEditorMeta(ed);
+        setAccessGranted(true);
+        setLoadState({ text: 'Подготовка к загрузке срезов…', percent: 5, error: null });
 
         s3FileService.setStudyAccess(launch.s3Prefix, launch.access.resources, launch.access.expiresAt);
         const loadedVol = await loadCompressedPanoramaVolume(launch.s3Prefix, launch.sourceVersion, {
           signal: controller.signal,
           onProgress: (text, percent) => {
             if (!controller.signal.aborted) {
-              setLoadState({ text, percent, error: null });
+              setLoadState({ text, percent: Math.min(85, Math.round(percent * 0.85)), error: null });
             }
           },
         });
         if (controller.signal.aborted) return;
 
         const saved = ed.savedParams || {};
+        const isV2 = saved.verticalAnchor === 'bottom' || saved.editor_engine === 'orbital3d-browser-v2';
+
         if (typeof saved.thickness === 'number' && saved.thickness >= 1 && saved.thickness <= 30) {
           setThickness(saved.thickness);
         }
-        if (typeof saved.heightMm === 'number' && [60, 80, 100, 120, 140, 160].includes(saved.heightMm)) {
+        if (isV2 && typeof saved.heightMm === 'number' && [60, 80, 100, 120, 140, 160].includes(saved.heightMm)) {
           setHeightMm(saved.heightMm);
         }
         if (typeof saved.mipBlend === 'number') {
@@ -251,7 +263,8 @@ const PanoramaStudio: React.FC = () => {
         if (restoredCrop) setCropRect(restoredCrop);
 
         if (isValidArchPoints(saved.arch_points_3d)) {
-          const pts = saved.arch_points_3d.map(p => [Number(p[0]), Number(p[1]), Number(p[2])] as Point3);
+          const rawPts = saved.arch_points_3d.map(p => [Number(p[0]), Number(p[1]), Number(p[2])] as Point3);
+          const pts = isV2 ? rawPts : fitSmoothHorseshoeArch(rawPts, loadedVol.up, 9);
           setPoints(pts);
           const zTarget = Number.isFinite(Number(saved.sliceZ)) ? Number(saved.sliceZ) : pts[Math.floor(pts.length / 2)][2];
           setSliceIndex(loadedVol.sliceIndexForWorldZ(zTarget));
@@ -262,11 +275,13 @@ const PanoramaStudio: React.FC = () => {
             setCenterMm(0);
           }
           setVolume(loadedVol);
+          setArchReady(true);
+          setLoadState({ text: 'Построение панорамы… 0%', percent: 93, error: null });
           return;
         }
 
         // No saved arch yet — detect jaw arch automatically
-        setLoadState({ text: 'Автопоиск зубной дуги…', percent: 99, error: null });
+        setLoadState({ text: 'Автопоиск зубной дуги…', percent: 85, error: null });
         setVolume(loadedVol);
         setSliceIndex(Math.floor(loadedVol.dimensions[2] / 2));
         try {
@@ -276,20 +291,29 @@ const PanoramaStudio: React.FC = () => {
             signal: controller.signal,
             onProgress: pct => {
               if (!controller.signal.aborted) {
-                setLoadState({ text: `Автопоиск зубной дуги… ${pct}%`, percent: 99, error: null });
+                setLoadState({
+                  text: `Автопоиск зубной дуги… ${pct}%`,
+                  percent: 85 + Math.round(pct * 0.08),
+                  error: null,
+                });
               }
             },
           });
           if (controller.signal.aborted) return;
-          setPoints(arch.points);
+          const smoothPts = fitSmoothHorseshoeArch(arch.points, loadedVol.up, 9);
+          setPoints(smoothPts);
           setCoverageWarning(arch.coverageWarning || '');
           setSliceIndex(loadedVol.sliceIndexForWorldZ(arch.sliceZ));
-          const c = buildCurve(arch.points);
+          const c = buildCurve(smoothPts);
           setCenterMm(c.length / 2);
+          setArchReady(true);
+          setLoadState({ text: 'Построение панорамы… 0%', percent: 93, error: null });
         } catch (archErr: any) {
           if (controller.signal.aborted || archErr?.name === 'AbortError') return;
           setDrawingMode(true);
           setCoverageWarning(archErr?.message || 'Автодуга не найдена — поставьте точки вручную.');
+          setArchReady(true);
+          setInitialPanoDone(true);
         }
       } catch (err: any) {
         if (controller.signal.aborted || err?.name === 'AbortError') return;
@@ -337,6 +361,8 @@ const PanoramaStudio: React.FC = () => {
     if (!volume || !curve || drawingMode || editingPoint) return;
     const controller = new AbortController();
     const attempt = ++panoGeneration.current;
+    const curArchZ = curve.points[0]?.[2] ?? points[0]?.[2] ?? volume.bounds[4];
+    const bottomOffsetMm = volume.bounds[4] - curArchZ;
     setPanoBusy(true);
     setPanoProgress(0);
 
@@ -347,6 +373,8 @@ const PanoramaStudio: React.FC = () => {
         sample: volume.sample,
         thickness,
         heightMm,
+        bottomOffsetMm,
+        maxHeight: 520,
         mipBlend,
         signal: controller.signal,
         onProgress: pct => {
@@ -359,11 +387,13 @@ const PanoramaStudio: React.FC = () => {
           if (!controller.signal.aborted && panoGeneration.current === attempt) {
             setPanorama(result);
             setPanoBusy(false);
+            setInitialPanoDone(true);
           }
         })
         .catch(err => {
           if (!controller.signal.aborted && err?.name !== 'AbortError' && panoGeneration.current === attempt) {
             setPanoBusy(false);
+            setInitialPanoDone(true);
             setSaveToast({ kind: 'err', text: err?.message || 'Ошибка построения панорамы' });
           }
         });
@@ -373,7 +403,7 @@ const PanoramaStudio: React.FC = () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [volume, curve, drawingMode, editingPoint, thickness, heightMm, mipBlend, rebuildNonce]);
+  }, [volume, curve, points, drawingMode, editingPoint, thickness, heightMm, mipBlend, rebuildNonce]);
 
   // 4. Reconstruct single cross-section at centerMm
   useEffect(() => {
@@ -381,6 +411,8 @@ const PanoramaStudio: React.FC = () => {
     const controller = new AbortController();
     const attempt = ++sectionGeneration.current;
     const clampedCenter = Math.max(0, Math.min(curve.length, centerMm));
+    const curArchZ = curve.points[0]?.[2] ?? points[0]?.[2] ?? volume.bounds[4];
+    const bottomOffsetMm = volume.bounds[4] - curArchZ;
 
     const timer = setTimeout(() => {
       reconstructSingleSection({
@@ -389,6 +421,7 @@ const PanoramaStudio: React.FC = () => {
         sample: volume.sample,
         distanceMm: clampedCenter,
         heightMm,
+        bottomOffsetMm,
         widthMm: 60,
         signal: controller.signal,
       })
@@ -404,7 +437,7 @@ const PanoramaStudio: React.FC = () => {
       clearTimeout(timer);
       controller.abort();
     };
-  }, [volume, curve, drawingMode, editingPoint, centerMm, heightMm]);
+  }, [volume, curve, points, drawingMode, editingPoint, centerMm, heightMm]);
 
   // 5. Render cross-section canvas (display-only)
   const redrawSection = useCallback(() => {
@@ -496,10 +529,11 @@ const PanoramaStudio: React.FC = () => {
         bounds: volume.bounds,
         signal: controller.signal,
       });
-      setPoints(arch.points);
+      const smoothPts = fitSmoothHorseshoeArch(arch.points, volume.up, 9);
+      setPoints(smoothPts);
       setCoverageWarning(arch.coverageWarning || '');
       setSliceIndex(volume.sliceIndexForWorldZ(arch.sliceZ));
-      const c = buildCurve(arch.points);
+      const c = buildCurve(smoothPts);
       setCenterMm(c.length / 2);
       setRebuildNonce(n => n + 1);
     } catch (err: any) {
@@ -529,6 +563,8 @@ const PanoramaStudio: React.FC = () => {
           image_data: pngDataUrl,
           thickness,
           heightMm,
+          verticalAnchor: 'bottom',
+          editor_engine: 'orbital3d-browser-v2',
           mipBlend,
           sharpness,
           lower: range.lower,
@@ -1065,12 +1101,12 @@ const PanoramaStudio: React.FC = () => {
 
             {/* Top floating bar: Sharpness, Height, Crop, Rebuild */}
             <div className="pano-studio-top-strip">
-              <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+              <div className="pano-studio-top-group">
                 <span style={{ fontSize: 11, color: '#cbd5e1', fontWeight: 600 }}>РЕЗКОСТЬ</span>
                 <input
                   type="range"
                   className="pano-studio-inline-range"
-                  style={{ width: 120 }}
+                  style={{ width: 96 }}
                   min="1"
                   max="10"
                   step="0.25"
@@ -1080,7 +1116,7 @@ const PanoramaStudio: React.FC = () => {
                 <span className="pano-studio-val-badge">{sharpness.toFixed(1)}×</span>
               </div>
 
-              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <div className="pano-studio-top-group">
                 <label style={{ fontSize: 11, color: '#cbd5e1', display: 'flex', alignItems: 'center', gap: 6 }}>
                   Высота
                   <select
@@ -1088,7 +1124,7 @@ const PanoramaStudio: React.FC = () => {
                     value={heightMm}
                     onChange={e => setHeightMm(Number(e.target.value))}
                   >
-                    {[60, 80, 100, 120, 140, 160].map(v => (
+                    {[80, 100, 120, 140, 160].map(v => (
                       <option key={v} value={v}>
                         {v} мм
                       </option>
@@ -1242,7 +1278,7 @@ const PanoramaStudio: React.FC = () => {
           <div className="pano-studio-tune-strip">
             <div className="pano-studio-slider-item">
               <div className="pano-studio-slider-head">
-                <label>Яркость (Level)</label>
+                <label>Яркость</label>
                 <span className="pano-studio-val-badge">{Math.round((range.lower + range.upper) / 2)}</span>
               </div>
               <input
@@ -1261,7 +1297,7 @@ const PanoramaStudio: React.FC = () => {
 
             <div className="pano-studio-slider-item">
               <div className="pano-studio-slider-head">
-                <label>Контраст (Window)</label>
+                <label>Контраст</label>
                 <span className="pano-studio-val-badge">{Math.round(range.upper - range.lower)}</span>
               </div>
               <input
@@ -1295,7 +1331,7 @@ const PanoramaStudio: React.FC = () => {
 
             <div className="pano-studio-slider-item">
               <div className="pano-studio-slider-head">
-                <label>Прозрачность (MIP)</label>
+                <label>MIP</label>
                 <span className="pano-studio-val-badge">{Math.round(mipBlend * 100)}%</span>
               </div>
               <input
@@ -1311,27 +1347,31 @@ const PanoramaStudio: React.FC = () => {
         </section>
       </main>
 
-      {(!volume || loadState.error) && (
-        <div className="pano-studio-overlay">
-          <div style={{ fontSize: 18, fontWeight: 700, color: loadState.error ? '#fca5a5' : '#fff' }}>
-            {loadState.error ? 'Не удалось открыть редактор панорамы' : 'Подготовка Панорамной студии'}
-          </div>
-          <div style={{ maxWidth: 460, fontSize: 13, color: '#cbd5e1' }}>
-            {loadState.error || loadState.text}
-          </div>
-          {!loadState.error && <progress max={100} value={loadState.percent} />}
-          {loadState.error && editorMeta?.returnUrl && (
-            <button
-              type="button"
-              className="pano-studio-btn pano-studio-btn--purple"
-              onClick={() => {
-                window.location.href = editorMeta.returnUrl;
-              }}
-            >
-              Вернуться в карточку пациента
-            </button>
-          )}
-        </div>
+      {(!volume || !archReady || (!initialPanoDone && !drawingMode) || Boolean(loadState.error)) && (
+        <StudyLoadingScreen
+          accessGranted={accessGranted}
+          progress={
+            volume && archReady && !initialPanoDone && !drawingMode && !loadState.error
+              ? {
+                  text: `Построение панорамы… ${panoProgress}%`,
+                  percent: 93 + Math.round(panoProgress * 0.07),
+                }
+              : {
+                  text: loadState.text,
+                  percent: loadState.percent,
+                }
+          }
+          error={loadState.error}
+          errorTitle="Не удалось открыть редактор панорамы"
+          backLabel="Вернуться в карточку пациента"
+          onBack={() => {
+            if (editorMeta?.returnUrl) {
+              window.location.href = editorMeta.returnUrl;
+            } else {
+              window.history.back();
+            }
+          }}
+        />
       )}
     </div>
   );
