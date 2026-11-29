@@ -1,0 +1,28 @@
+{
+  "pass": true,
+  "version": "0.1.8-native.2",
+  "sizeBytes": 109043411,
+  "sha256": "504c888e42f457dc7d625a23af1a21f7950c94ec9452052a4e2a1c7cefae2db3",
+  "packagedResourcesMatch": [
+    "app/dist-electron/main.js",
+    "app/dist-electron/ohifServer.js",
+    "app/dist-electron/legacyViewerShutdown.js",
+    "ohif-dist/index.html",
+    "native-runtime/localSeries.cjs",
+    "native-runtime/localServer.cjs",
+    "native-runtime/manifest.cjs",
+    "native-runtime/native-cabinet-runtime.cjs",
+    "native-runtime/native-cabinet-worker.cjs",
+    "native-runtime/nativePlaneService.cjs",
+    "native-runtime/nodeCache.cjs",
+    "native-runtime/planeWorker.exe",
+    "native-runtime/scalarFrame.cjs"
+  ],
+  "nativeMachine": "x64",
+  "nativeSubsystemVersion": "6.1",
+  "windows10SourcesUnchanged": true,
+  "productionBundleUnchanged": true,
+  "cabinetTestPassed": true,
+  "packagedExeTestPassed": true,
+  "validationOS": "development PC; old Windows/laptop test pending"
+}

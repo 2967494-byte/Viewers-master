@@ -20,6 +20,23 @@ export default class DentalCrosshairsTool extends CrosshairsTool {
     // Crosshair motion must change slice positions, never pan other images to
     // chase an off-screen cursor. Deliberate middle-button Pan remains available.
     this.configuration.autoPan = { ...this.configuration.autoPan, enabled: false };
+    const sameScene = this._checkIfViewportsRenderingSameScene;
+    this._checkIfViewportsRenderingSameScene = (viewport, otherViewport) => {
+      // Native planes share a prepared source, rather than GPU volume actors.
+      // Keep this explicit: unrelated stacks must never become synchronized.
+      const source = viewport?.getSourceVolumeIdentity?.();
+      const otherSource = otherViewport?.getSourceVolumeIdentity?.();
+      if (source || otherSource) return typeof source === 'string' && source.length > 0 && source === otherSource;
+      if (typeof viewport?.getAllVolumeIds !== 'function' || typeof otherViewport?.getAllVolumeIds !== 'function') return false;
+      return sameScene(viewport, otherViewport);
+    };
+    const mouseMove = this.mouseMoveCallback;
+    this.mouseMoveCallback = (event, annotations) => {
+      // Tool dispatch may omit annotations while a study/viewport is being
+      // replaced or its first native image is still loading.
+      if (!annotations?.length) return false;
+      return mouseMove(event, annotations);
+    };
     const onCameraModified = this.onCameraModified;
     let synchronizing = false;
     this.onCameraModified = event => {
@@ -167,7 +184,8 @@ export default class DentalCrosshairsTool extends CrosshairsTool {
   }
 
   _applyDeltaShiftToSelectedViewportCameras(engine, annotations, delta) {
-    const data = annotations.length && engine.getViewport(annotations[0].data.viewportId)?.getImageData?.();
+    const viewport = annotations.length && engine.getViewport(annotations[0].data.viewportId);
+    const data = viewport && (viewport.getNavigationBounds?.() || viewport.getImageData?.());
     const image = data?.imageData;
     if (!image?.worldToIndex || !finitePoint(this.toolCenter)) {
       return super._applyDeltaShiftToSelectedViewportCameras(engine, annotations, delta);

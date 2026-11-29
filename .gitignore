@@ -66,6 +66,8 @@ tests/playwright-report/
 
 # Local experiments, release bundles, patient test data and marketing output.
 # Keep these on disk; publish only reviewed source and documentation.
+# GitHub rejects blobs over 100 MB; keep Windows installers out of git history.
+/release/**/*.exe
 /tmp/
 /.tmp/
 /output/

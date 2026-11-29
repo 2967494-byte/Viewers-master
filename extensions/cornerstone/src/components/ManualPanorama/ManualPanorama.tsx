@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { runVolumeBackgroundWork } from '../../utils/volumeBackgroundWork';
 import { cache, Enums, eventTarget, getEnabledElement, utilities } from '@cornerstonejs/core';
 import { ImageScrollbar } from '@ohif/ui-next/components/Viewport/ImageScrollbar';
 import {
@@ -152,6 +153,10 @@ function ArchOverlay({
       onWheel={event => {
         event.stopPropagation();
         if (dragging.current) return;
+        if (source.scrollSourceLayers) {
+          source.scrollSourceLayers(source.getSourceLayerState().index + Math.sign(event.deltaY));
+          return;
+        }
         utilities.scroll(source, {
           delta: Math.sign(event.deltaY),
           volumeId: source.getVolumeId(),
@@ -293,8 +298,9 @@ function AxialPreview({
     const draw = () => {
       frame = 0;
       try {
-        const count = source.getNumberOfSlices?.() || 0;
-        const index = source.getCurrentImageIdIndex?.() || 0;
+        const layer = source.getSourceLayerState?.();
+        const count = layer?.count ?? source.getNumberOfSlices?.() ?? 0;
+        const index = layer?.index ?? source.getCurrentImageIdIndex?.() ?? 0;
         setSlice(previous => previous.index === index && previous.count === count ? previous : { index, count });
       } catch { /* A volume may be changing while its source viewport resizes. */ }
       const rect = canvas.getBoundingClientRect();
@@ -370,7 +376,8 @@ function AxialPreview({
             max={slice.count - 1}
             value={slice.index}
             height={`${Math.max(0, geometry.height - 5)}px`}
-            onChange={imageIndex => utilities.jumpToSlice(source.element, { imageIndex, debounceLoading: true })}
+            onChange={imageIndex => source.scrollSourceLayers ? source.scrollSourceLayers(imageIndex) :
+              utilities.jumpToSlice(source.element, { imageIndex, debounceLoading: true })}
           />
         </div>
       )}
@@ -383,6 +390,7 @@ export default function ManualPanorama({
   element: elementProp,
   getElement = undefined,
   externalLauncher = false,
+  getNativeContext = undefined,
   viewportGridService,
 }) {
   const element = elementProp || getElement?.();
@@ -509,18 +517,19 @@ export default function ManualPanorama({
         if (!isCurrent()) return;
         const enabled = getEnabledElement(element);
         const viewport = enabled?.viewport as any;
-        const volume = cache.getVolume(viewport?.getVolumeId?.());
-        if (!volume || !volume.loadStatus.loaded)
+        const native = getNativeContext?.();
+        const volume = native ? null : cache.getVolume(viewport?.getVolumeId?.());
+        if (!native && (!volume || !volume.loadStatus.loaded))
           throw new Error('Дождитесь полной загрузки исследования.');
         if (
-          volume.isDynamicVolume() ||
+          !native && (volume.isDynamicVolume() ||
           volume.voxelManager.numberOfComponents > 1 ||
-          volume.metadata?.SamplesPerPixel > 1
+          volume.metadata?.SamplesPerPixel > 1)
         )
           throw new Error('Выберите обычную серию КТ / КЛКТ.');
-        const data = viewport.getImageData();
-        const slices = volume.imageIds.map(id => cache.getImage(id)?.voxelManager);
-        if (slices.length !== data.dimensions[2] || slices.some(slice => !slice))
+        const data = native ? null : viewport.getImageData();
+        const slices = native ? [] : volume.imageIds.map(id => cache.getImage(id)?.voxelManager);
+        if (!native && (slices.length !== data.dimensions[2] || slices.some(slice => !slice)))
           throw new Error('Не все срезы доступны. Дождитесь полной загрузки.');
         const up: Point3 = findAutomatically
           ? [0, 0, 1]
@@ -529,18 +538,18 @@ export default function ManualPanorama({
           up.forEach((v, i) => {
             up[i] = -v;
           });
-        const sample = createTrilinearSampler(
+        const sample = native ? undefined : createTrilinearSampler(
           data.dimensions,
           data.imageData.getWorldToIndex(),
           (i, j, k) => slices[k].getAtIndex(j * data.dimensions[0] + i) as number
         );
-        activeVolume.current = volume.volumeId;
-        const session = getPanoramaSession(volume);
+        activeVolume.current = native ? native.manifest.sourceIdentity : volume.volumeId;
+        const session = getPanoramaSession(native?.manifest || volume);
         activeSession.current = session;
         if (forceSearch) session.invalidate();
         generation.current++;
         sectionGeneration.current++;
-        setContext({ sample, up });
+        setContext({ sample, up, ...(native ? { nativeRaster: native.raster, spacing: native.manifest.spacing } : {}) });
         const voi = viewport.getProperties().voiRange;
         if (voi && voi.upper > voi.lower) setRange({ lower: voi.lower, upper: voi.upper });
         setThickness(20);
@@ -583,7 +592,9 @@ export default function ManualPanorama({
                 sliceZ: saved.points[Math.floor(saved.points.length / 2)][2],
                 coverageWarning: saved.coverageWarning,
               }
-            : await detectDentalArch({
+            : native ? await native.raster.detectArch({ manifest: native.manifest, signal: controller.signal,
+                onProgress: percent => { if (isCurrent()) { setAutoProgress(percent); session.reportEditor(controller, percent); } },
+              }) : await detectDentalArch({
                 sample,
                 bounds: volumeWorldBounds(data.dimensions, p => data.imageData.indexToWorld(p)),
                 signal: controller.signal,
@@ -595,13 +606,17 @@ export default function ManualPanorama({
                 },
               });
           if (!isCurrent()) return;
-          if (viewport.getVolumeId() !== volume.volumeId) {
+          if (native ? getNativeContext?.()?.manifest !== native.manifest : viewport.getVolumeId() !== volume.volumeId) {
             close();
             return;
           }
           const controlPoints = result.points;
           const autoCurve = buildCurve(controlPoints);
-          viewport.setOrientation(Enums.OrientationAxis.AXIAL);
+          if (native) {
+            const currentCamera = viewport.getCamera(), distance = Math.hypot(...currentCamera.position.map((v, i) => v - currentCamera.focalPoint[i]));
+            viewport.setCamera({ viewPlaneNormal: [0, 0, -1], viewUp: [0, -1, 0],
+              position: currentCamera.focalPoint.map((v, i) => v + (i === 2 ? -distance : 0)) });
+          } else viewport.setOrientation(Enums.OrientationAxis.AXIAL);
           const camera = viewport.getCamera();
           const middle = result.points[Math.floor(result.points.length / 2)];
           const target = [middle[0], (middle[1] + result.points[0][1]) / 2, result.sliceZ];
@@ -614,7 +629,7 @@ export default function ManualPanorama({
           setPoints(controlPoints);
           setCoverageWarning(result.coverageWarning || '');
           if (saved) {
-            setContext({ sample, up: saved.up });
+            setContext({ sample, up: saved.up, ...(native ? { nativeRaster: native.raster, spacing: native.manifest.spacing } : {}) });
             setThickness(saved.thickness);
             setHeightMm(saved.heightMm);
             setProjection(saved.projection);
@@ -632,7 +647,7 @@ export default function ManualPanorama({
         if (findAutomatically && activeVolume.current) setStage('autoError');
       }
     },
-    [element, viewportGridService, close]
+    [element, viewportGridService, close, getNativeContext]
   );
 
   useEffect(() => {
@@ -679,6 +694,14 @@ export default function ManualPanorama({
     };
   }, [start]);
   useEffect(() => {
+    if (!getNativeContext) return;
+    const changed = () => {
+      if (activeVolume.current && getNativeContext()?.manifest.sourceIdentity !== activeVolume.current) close();
+    };
+    document.addEventListener('orbital:native-plane-state', changed);
+    return () => document.removeEventListener('orbital:native-plane-state', changed);
+  }, [getNativeContext, close]);
+  useEffect(() => {
     if (!source || stage === 'idle') return;
     const resize = () => {
       const engine = getEnabledElement(element)?.renderingEngine;
@@ -695,7 +718,7 @@ export default function ManualPanorama({
         });
     };
     const onVolume = () => {
-      if (source.getVolumeId() !== activeVolume.current) close();
+      if ((getNativeContext?.()?.manifest.sourceIdentity || source.getVolumeId?.()) !== activeVolume.current) close();
     };
     const observer = new ResizeObserver(resize);
     observer.observe(element);
@@ -707,7 +730,7 @@ export default function ManualPanorama({
       window.removeEventListener('resize', resize);
       element.removeEventListener(Enums.Events.VOLUME_VIEWPORT_NEW_VOLUME, onVolume);
     };
-  }, [source, stage, element, close]);
+  }, [source, stage, element, close, getNativeContext]);
 
   useEffect(() => {
     if (stage === 'idle') return;
@@ -760,7 +783,7 @@ export default function ManualPanorama({
     setProgress(0);
     setPanorama(null);
     const timer = setTimeout(() => {
-      reconstructPanorama({
+      runVolumeBackgroundWork(() => (context.nativeRaster?.panorama || reconstructPanorama)({
         curve,
         ...context,
         thickness,
@@ -770,7 +793,7 @@ export default function ManualPanorama({
         onProgress: percent => {
           if (!controller.signal.aborted && generation.current === attempt) setProgress(percent);
         },
-      })
+      }), controller.signal)
         .then(result => {
           if (!controller.signal.aborted && generation.current === attempt) {
             setPanorama(result);
@@ -857,7 +880,7 @@ export default function ManualPanorama({
     setSectionBusy(true);
     setSections([]);
     const timer = setTimeout(() => {
-      reconstructSections({ curve, ...context, center, step, heightMm, signal: controller.signal })
+      runVolumeBackgroundWork(() => (context.nativeRaster?.sections || reconstructSections)({ curve, ...context, center, step, heightMm, signal: controller.signal }), controller.signal)
         .then(result => {
           if (!controller.signal.aborted && sectionGeneration.current === attempt) {
             setSections(result);
@@ -890,7 +913,7 @@ export default function ManualPanorama({
     }
   };
   const sectionVolumeId = source?.getVolumeId?.();
-  const sectionWheelStep = Math.min(0.5, ...((sectionVolumeId ? cache.getVolume(sectionVolumeId)?.spacing?.slice(0, 2) : []) || [])
+  const sectionWheelStep = Math.min(0.5, ...((context?.spacing?.slice(0, 2) || (sectionVolumeId ? cache.getVolume(sectionVolumeId)?.spacing?.slice(0, 2) : [])) || [])
     .filter(value => Number.isFinite(value) && value > 0));
   const drawingGeometry = {
     width: element.clientWidth,
@@ -1294,7 +1317,7 @@ export default function ManualPanorama({
                 </label>
               </div>
             </section>
-            <div className="manual-live-3d-label">3D · живая модель</div>
+            {!getNativeContext && <div className="manual-live-3d-label">3D · живая модель</div>}
             {stage === 'review' && expandedSection !== null && (
               <section className="manual-panel manual-section-expanded" aria-label="Развёрнутое поперечное сечение"
                 style={{ inset:'0 0 auto auto', width:layout.width - layout.column, height:layout.row }}

@@ -1,0 +1,24 @@
+const fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),assert=require('node:assert/strict');
+const repo=path.resolve(__dirname,'..'),stage=path.join(repo,'tmp/windows-native-cabinet-20261120');
+const version=JSON.parse(fs.readFileSync(path.join(stage,'app/package.json'))).version;
+const out=path.join(repo,'release/windows7-8-native-pilot-20261120-v2'),packaged=path.join(stage,'release/win-unpacked/resources');
+const name=`ORBITAL3D-Win7-8-Native-Pilot-${version}.exe`;
+const hash=b=>crypto.createHash('sha256').update(b).digest('hex');
+const installer=fs.readFileSync(path.join(stage,'release',name));assert(fs.readFileSync(path.join(out,name)).equals(installer));
+const matched=[];
+const pairs=[['app/dist-electron/main.js','app/dist-electron/main.js'],['app/dist-electron/ohifServer.js','app/dist-electron/ohifServer.js'],['app/dist-electron/legacyViewerShutdown.js','app/dist-electron/legacyViewerShutdown.js'],['viewer-dist/index.html','ohif-dist/index.html']];
+for(const file of fs.readdirSync(path.join(stage,'app/native-runtime')))if(fs.statSync(path.join(stage,'app/native-runtime',file)).isFile())pairs.push(['app/native-runtime/'+file,'native-runtime/'+file]);
+for(const [from,to] of pairs){assert(fs.readFileSync(path.join(stage,from)).equals(fs.readFileSync(path.join(packaged,to))),to);matched.push(to);}
+const b=fs.readFileSync(path.join(packaged,'native-runtime/planeWorker.exe')),pe=b.readUInt32LE(0x3c),opt=pe+24;
+assert.equal(b.readUInt16LE(pe+4),0x8664);assert.deepEqual([b.readUInt16LE(opt+48),b.readUInt16LE(opt+50)],[6,1]);
+const original=JSON.parse(fs.readFileSync(path.join(repo,'tmp/windows-legacy-diagnostic-shutdown-20261119/source-baseline.json')));
+for(const [file,digest] of Object.entries(original.hashes))assert.equal(hash(fs.readFileSync(path.join(original.source,file))),digest,'Win10 source changed: '+file);
+assert.equal(hash(fs.readFileSync(path.join(repo,'platform/app/dist/app.bundle.ded7a7110e30e3ae64e6.js'))),'2fc287132e7a86eedcd0386253c2a31133c00d666f3bae77231f4f6aa4ec27e5');
+const cabinet=JSON.parse(fs.readFileSync(path.join(stage,'cabinet-test.json'))),actual=JSON.parse(fs.readFileSync(path.join(stage,'packaged-test.json')));assert(cabinet.pass);assert(actual.pass);
+const doc=fs.readFileSync(path.join(repo,'docs/ПРОСМОТРЩИКИ-И-СБОРКИ-2026-11-20.md'),'utf8');
+fs.writeFileSync(path.join(out,'Просмотрщики — расположение и особенности.md'),doc);
+fs.writeFileSync(path.join(out,'Просмотрщики — расположение и особенности.txt'),'\ufeff'+doc.replace(/^#+ /gm,'').replace(/`/g,'').replace(/\r?\n/g,'\r\n'));
+const report={pass:true,version,sizeBytes:installer.length,sha256:hash(installer),packagedResourcesMatch:matched,nativeMachine:'x64',nativeSubsystemVersion:'6.1',windows10SourcesUnchanged:true,productionBundleUnchanged:true,cabinetTestPassed:true,packagedExeTestPassed:true,validationOS:'development PC; old Windows/laptop test pending'};
+fs.writeFileSync(path.join(stage,'release-verification.json'),JSON.stringify(report,null,2));
+fs.writeFileSync(path.join(out,'Сведения о сборке.json'),JSON.stringify(report,null,2));
+console.log(JSON.stringify({pass:true,installerMiB:installer.length/1048576,sha256:report.sha256,files:fs.readdirSync(out)}));

@@ -1,0 +1,108 @@
+[1122/163648.779:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1122/163850.037:ERROR:gpu\command_buffer\service\gles2_cmd_decoder_passthrough.cc:1101] [GroupMarkerNotSet(crbug.com/242999)!:A0402A00242A0000]Automatic fallback to software WebGL has been deprecated. Please use the --enable-unsafe-swiftshader (about:flags#enable-unsafe-swiftshader) flag to opt in to lower security guarantees for trusted content.
+[1122/164020.784:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1122/164108.097:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1122/164119.010:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1122/164503.897:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1122/164514.373:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1122/164856.289:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1122/170351.033:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1122/170457.624:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1122/170506.111:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:389] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1122/170506.111:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:389] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1122/170506.112:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:389] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1122/170506.114:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:389] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1122/170506.115:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:389] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1122/170506.115:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:389] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1122/170506.117:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:389] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1122/170506.119:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:389] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1122/170506.119:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:389] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1122/170506.120:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:389] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1122/170506.122:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:389] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1122/170506.122:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:389] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1122/170506.122:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:389] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1122/170506.123:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:389] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1122/170506.123:ERROR:gpu\command_buffer\service\shared_image\shared_image_manager.cc:389] SharedImageManager::ProduceSkia: Trying to Produce a Skia representation from a non-existent mailbox.
+[1122/171632.125:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1122/171939.977:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1122/172024.413:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1122/172221.613:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1122/172241.205:WARNING:ui\gl\angle_platform_impl.cc:47] HLSLCompiler.cpp:254 (rx::HLSLCompiler::compileToBinary): 
+C:\fakepath(697,3-70): warning X3557: loop only executes for 1 iteration(s), forcing loop to unroll
+C:\fakepath(697,3-70): warning X3557: loop only executes for 1 iteration(s), forcing loop to unroll
+C:\fakepath(433,12-96): warning X3595: gradient instruction used in a loop with varying iteration; partial derivatives may have undefined value
+C:\fakepath(433,12-96): warning X3595: gradient instruction used in a loop with varying iteration; partial derivatives may have undefined value
+C:\fakepath(697,3-70): warning X3557: loop only executes for 1 iteration(s), forcing loop to unroll
+C:\fakepath(454,1-6): warning X4000: use of potentially uninitialized variable (dyn_index_vec3_int)
+
+[1122/172414.009:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1122/172517.293:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1122/180943.698:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1122/181034.402:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1122/181631.816:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1122/181723.883:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1122/181950.703:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1122/181950.703:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1122/182014.672:WARNING:ui\gl\angle_platform_impl.cc:47] HLSLCompiler.cpp:254 (rx::HLSLCompiler::compileToBinary): 
+C:\fakepath(697,3-70): warning X3557: loop only executes for 1 iteration(s), forcing loop to unroll
+C:\fakepath(697,3-70): warning X3557: loop only executes for 1 iteration(s), forcing loop to unroll
+C:\fakepath(433,12-96): warning X3595: gradient instruction used in a loop with varying iteration; partial derivatives may have undefined value
+C:\fakepath(433,12-96): warning X3595: gradient instruction used in a loop with varying iteration; partial derivatives may have undefined value
+C:\fakepath(697,3-70): warning X3557: loop only executes for 1 iteration(s), forcing loop to unroll
+C:\fakepath(454,1-6): warning X4000: use of potentially uninitialized variable (dyn_index_vec3_int)
+
+[1122/182229.563:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1122/182239.974:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1122/182241.645:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1122/182302.198:WARNING:ui\gl\angle_platform_impl.cc:47] HLSLCompiler.cpp:254 (rx::HLSLCompiler::compileToBinary): 
+C:\fakepath(697,3-70): warning X3557: loop only executes for 1 iteration(s), forcing loop to unroll
+C:\fakepath(697,3-70): warning X3557: loop only executes for 1 iteration(s), forcing loop to unroll
+C:\fakepath(433,12-96): warning X3595: gradient instruction used in a loop with varying iteration; partial derivatives may have undefined value
+C:\fakepath(433,12-96): warning X3595: gradient instruction used in a loop with varying iteration; partial derivatives may have undefined value
+C:\fakepath(697,3-70): warning X3557: loop only executes for 1 iteration(s), forcing loop to unroll
+C:\fakepath(454,1-6): warning X4000: use of potentially uninitialized variable (dyn_index_vec3_int)
+
+[1122/182350.644:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1122/182409.993:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1122/182956.369:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1122/183001.787:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1122/183009.068:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1122/183024.724:WARNING:ui\gl\angle_platform_impl.cc:47] HLSLCompiler.cpp:254 (rx::HLSLCompiler::compileToBinary): 
+C:\fakepath(697,3-70): warning X3557: loop only executes for 1 iteration(s), forcing loop to unroll
+C:\fakepath(697,3-70): warning X3557: loop only executes for 1 iteration(s), forcing loop to unroll
+C:\fakepath(433,12-96): warning X3595: gradient instruction used in a loop with varying iteration; partial derivatives may have undefined value
+C:\fakepath(433,12-96): warning X3595: gradient instruction used in a loop with varying iteration; partial derivatives may have undefined value
+C:\fakepath(697,3-70): warning X3557: loop only executes for 1 iteration(s), forcing loop to unroll
+C:\fakepath(454,1-6): warning X4000: use of potentially uninitialized variable (dyn_index_vec3_int)
+
+[1125/124722.038:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1125/124749.901:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1125/125111.806:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1125/125310.034:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1125/125418.621:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1125/125446.435:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1125/125707.907:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1125/125952.127:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1125/125952.127:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1125/130005.587:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1125/130009.571:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1125/130030.786:WARNING:ui\gl\angle_platform_impl.cc:47] HLSLCompiler.cpp:254 (rx::HLSLCompiler::compileToBinary): 
+C:\fakepath(697,3-70): warning X3557: loop only executes for 1 iteration(s), forcing loop to unroll
+C:\fakepath(697,3-70): warning X3557: loop only executes for 1 iteration(s), forcing loop to unroll
+C:\fakepath(433,12-96): warning X3595: gradient instruction used in a loop with varying iteration; partial derivatives may have undefined value
+C:\fakepath(433,12-96): warning X3595: gradient instruction used in a loop with varying iteration; partial derivatives may have undefined value
+C:\fakepath(697,3-70): warning X3557: loop only executes for 1 iteration(s), forcing loop to unroll
+C:\fakepath(454,1-6): warning X4000: use of potentially uninitialized variable (dyn_index_vec3_int)
+
+[1126/170514.551:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1126/170544.164:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1126/170556.468:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)
+[1126/170616.945:WARNING:ui\gl\angle_platform_impl.cc:47] HLSLCompiler.cpp:254 (rx::HLSLCompiler::compileToBinary): 
+C:\fakepath(697,3-70): warning X3557: loop only executes for 1 iteration(s), forcing loop to unroll
+C:\fakepath(697,3-70): warning X3557: loop only executes for 1 iteration(s), forcing loop to unroll
+C:\fakepath(433,12-96): warning X3595: gradient instruction used in a loop with varying iteration; partial derivatives may have undefined value
+C:\fakepath(433,12-96): warning X3595: gradient instruction used in a loop with varying iteration; partial derivatives may have undefined value
+C:\fakepath(697,3-70): warning X3557: loop only executes for 1 iteration(s), forcing loop to unroll
+C:\fakepath(454,1-6): warning X4000: use of potentially uninitialized variable (dyn_index_vec3_int)
+
+[1126/170626.520:ERROR:ui\gl\direct_composition_support.cc:616] AMD VideoProcessorGetOutputExtension failed: Неопознанная ошибка (0x80004005)

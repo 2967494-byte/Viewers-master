@@ -30,6 +30,7 @@ import initStudyPrefetcherService from './initStudyPrefetcherService';
 import interleaveCenterLoader from './utils/interleaveCenterLoader';
 import nthLoader from './utils/nthLoader';
 import { installLargeVolumeTextureSupport } from './utils/largeVolumeTexture';
+import { installCpuViewportSafety } from './utils/cpuViewportSafety';
 import { gpuStartupProfile } from './utils/gpuStartupProfile';
 import { getRenderingPreference } from '@ohif/core/src/constants/orbitalRendering';
 import { getAutomaticGpuProfile } from '@ohif/core/src/constants/orbitalGpuProfile';
@@ -103,6 +104,7 @@ export default async function init({
 
   // For debugging large datasets, otherwise prefer the defaults
   installLargeVolumeTextureSupport();
+  installCpuViewportSafety();
   const { maxCacheSize } = appConfig;
   if (maxCacheSize) {
     cornerstone.cache.setMaxCacheSize(maxCacheSize);

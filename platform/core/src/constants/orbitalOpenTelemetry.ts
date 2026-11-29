@@ -70,7 +70,10 @@ export class ViewerOpenTracker {
     this.confirmed.clear();
     this.update({ status: 'loading', errorCode: null, readyMs: null, readyMode: null, readyBudgetMiB: null, rendered: [] });
   }
-  fail(code: string) { recordViewerEvent('error', { value: code }); this.update({ status: 'error', errorCode: code }); }
+  fail(code: string, httpStatus?: number) {
+    recordViewerEvent('error', { value: code, code: httpStatus });
+    this.update({ status: 'error', errorCode: code });
+  }
   close() { if (this.state.status === 'loading') this.update({ status: 'interrupted' }); }
 }
 
@@ -176,6 +179,8 @@ export function startViewerOpenTelemetry(launchToken: string) {
   };
   const onHide = () => { recordViewerEvent('visibility', { value: 'pagehide' }); tracker.close(); schedule(true); void flush(); };
   window.addEventListener('pagehide', onHide);
+  const cpuCheckpoint=()=>tracker.update({});
+  window.addEventListener('orbital:cpu-diagnostic-checkpoint',cpuCheckpoint);
   const configure = async () => {
     try {
       // Never include the /v/<token> Referer in bootstrap.
@@ -190,6 +195,7 @@ export function startViewerOpenTelemetry(launchToken: string) {
       if (stopped || typeof value?.csrfToken !== 'string') return;
       csrf = value.csrfToken; csrfAt = performance.now();
       diagnosticsEnabled = value.diagnosticsVersion === 1 && !!collector;
+      if(collector)collector.cpuEnabled=value.cpuDiagnosticsVersion===1;
       if (!diagnosticsEnabled) setViewerDiagnostics(null);
       if (diagnosticsEnabled && !stopRuntime) {
         try {
@@ -203,7 +209,7 @@ export function startViewerOpenTelemetry(launchToken: string) {
   };
   void configure();
   return () => {
-    stopReporting(); window.removeEventListener('pagehide', onHide);
+    stopReporting(); window.removeEventListener('pagehide', onHide);window.removeEventListener('orbital:cpu-diagnostic-checkpoint',cpuCheckpoint);
     if (active === tracker) active = null;
   };
 }

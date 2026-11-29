@@ -1,3 +1,4 @@
+import {getCpuPreparationDiagnostics} from './orbitalCpuPreparation';
 /** Bounded metadata only. Never retain image buffers, DOM nodes, URLs or clinical data. */
 export const DIAGNOSTIC_EVENT_LIMIT = 40;
 export const DIAGNOSTIC_BODY_LIMIT = 24 * 1024;
@@ -19,6 +20,7 @@ const number = (v: number, max = MAX_COUNTER) => Number.isFinite(v) ? Math.min(m
 const increment = (v: number, by = 1) => number(v + by);
 
 export class ViewerDiagnostics {
+  cpuEnabled=false;
   private start: number;
   private events: DiagnosticEvent[] = [];
   private handles = new WeakMap<object, number>();
@@ -111,7 +113,7 @@ export class ViewerDiagnostics {
   }
   snapshot() {
     const detailed = this.manual || this.failed;
-    return { version: 1, level: detailed ? 'detailed' : 'basic', reason: this.failed ? 'error' : this.manual ? 'manual' : 'normal',
+    return { ...(this.cpuEnabled&&getCpuPreparationDiagnostics()?{cpu:getCpuPreparationDiagnostics().snapshot()}:{}),version: 1, level: detailed ? 'detailed' : 'basic', reason: this.failed ? 'error' : this.manual ? 'manual' : 'normal',
       browserProfileId: this.browserProfileId, hardwareThreads: this.hardwareThreads, visible: this.visible,
       peerViewers: this.peerViewers, eventsTotal: this.total,
       resources: { ...this.resources }, work: { ...this.work }, render: { ...this.render }, transport: { ...this.transport },

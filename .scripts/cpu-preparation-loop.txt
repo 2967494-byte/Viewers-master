@@ -1,0 +1,132 @@
+    let count=0,opened=false,middleLoaded=false,sliceError:any=null,resolveInitial:()=>void=()=>{},rejectInitial:(error:any)=>void=()=>{};
+    const initialReady=new Promise<void>((resolve,reject)=>{resolveInitial=resolve;rejectInitial=reject;});
+    const sliceAcks:Promise<void>[]=[],ownsCacheMap=new Map<number,()=>boolean>(),dropCacheMap=new Map<number,()=>void>();
+    const urlCounts=new Map<string,number>();
+    for(const index of order){const u=dicomLoader.wadouri.parseImageId(series.frames[index].source as string).url;urlCounts.set(u,(urlCounts.get(u)||0)+1);}
+    const singleFrameOnly=[...urlCounts.values()].every(n=>n===1);
+    const isCloud=imageIds.every(id=>id.startsWith('orbitals3:'));
+    const cpuBudget=getOrbitalCpuDecodeBudget(undefined,(window as any).config?.maxNumberOfWebWorkers);
+    try{
+      const wm:any=(core as any).getWebWorkerManager?.();
+      const reg=wm?.workerRegistry?.dicomImageLoader;
+      if(reg&&!reg.processing&&(!Array.isArray(reg.loadCounters)||reg.loadCounters.every((c:number)=>!c))&&reg.workerFn&&Array.isArray(reg.instances)&&reg.instances.length<cpuBudget.decoders){
+        wm.terminate('dicomImageLoader');
+        wm.registerWorker('dicomImageLoader',reg.workerFn,{maxWorkerInstances:cpuBudget.decoders,overwrite:true});
+      }
+    }catch{}
+    const cfgLookahead=Number((window as any).config?.cpuPreparationLookahead);
+    const lookahead=Number.isFinite(cfgLookahead)&&cfgLookahead>=1?Math.min(6,Math.floor(cfgLookahead)):(isCloud?cpuBudget.fetches:singleFrameOnly?(cpuBudget.constrained?2:Math.min(4,cpuBudget.decoders*2)):1);
+    const initialTarget=Math.min(8,order.length);
+    let lastProgressAt=performance.now(),lastUiUpdateAt=performance.now(),lastUiLoaded=0;
+    preparation.setup(order.length,budget/mib,lookahead);
+    const loadPromise=prepareCpuSlices({order,limit:lookahead,unordered:isCloud||singleFrameOnly,signal,
+      queues:(current,peak)=>preparation.queues(current,peak),
+      load:(index)=>{
+        const imageId=series.frames[index].source as string;
+        const parsed=dicomLoader.wadouri.parseImageId(imageId);
+        const isLocalWado=['dicomfile','wadouri','dicomweb'].includes(parsed.scheme);
+        const wasLoaded=isLocalWado&&singleFrameOnly?dicomLoader.wadouri.dataSetCacheManager.isLoaded(parsed.url):false;
+        const preCached=Boolean(core.cache.getImageLoadObject(imageId));
+        let owned:any;
+        const dropCache=()=>{
+          if(owned&&core.cache.getImageLoadObject(imageId)===owned){
+            const t=performance.now();core.cache.removeImageLoadObject(imageId,{force:true});const ms=performance.now()-t;loadingTotals.cleanupMs+=ms;preparation.timing('cleanupMs',ms);owned=null;
+          }
+        };
+        ownsCacheMap.set(index,()=>!preCached&&Boolean(owned)&&core.cache.getImageLoadObject(imageId)===owned);
+        dropCacheMap.set(index,dropCache);
+        const dispose=()=>{
+          ownsCacheMap.delete(index);dropCacheMap.delete(index);
+          if(isLocalWado&&singleFrameOnly&&!wasLoaded&&dicomLoader.wadouri.dataSetCacheManager.isLoaded(parsed.url)){
+            const t=performance.now();dicomLoader.wadouri.dataSetCacheManager.unload(parsed.url);const ms=performance.now()-t;loadingTotals.cleanupMs+=ms;preparation.timing('cleanupMs',ms);
+          }
+          dropCache();
+        };
+        const promise=(async()=>{
+          check();
+          if(isLocalWado&&!singleFrameOnly&&pinnedUri!==parsed.url){
+            const s=performance.now();releaseSource();await dicomLoader.wadouri.dataSetCacheManager.load(parsed.url,dicomLoader.wadouri.getLoaderForScheme(parsed.scheme),imageId);pinnedUri=parsed.url;check();loadingTotals.sourceLoadMs+=performance.now()-s;
+          }
+          const t=performance.now();const promise=core.imageLoader.loadAndCacheImage(imageId,{preScale:{enabled:false},additionalDetails:{orbitalCpu:true,cpuFrame:index+1}});
+          owned=core.cache.getImageLoadObject(imageId);const image=await promise;
+          loadingTotals.decodeMs+=performance.now()-t;check();return image;
+        })();
+        return {promise,dispose,cancel:()=>owned?.cancelFn?.()};
+      },
+      consume:async(index,image)=>{
+        check();
+        if(sliceError)throw sliceError;
+        if(opened&&backend.userInFlight>0){
+          const y=performance.now();await new Promise(resolve=>setTimeout(resolve,16));const ym=performance.now()-y;loadingTotals.yieldMs+=ym;preparation.timing('yieldMs',ym);check();
+        }
+        const frame=series.frames[index],imageId=frame.source as string,parsed=dicomLoader.wadouri.parseImageId(imageId);
+        preparation.stage('copy',index+1);const t=performance.now(),raw=image.getPixelData(),bytes=raw.byteLength;
+        const sourceBuffer=dicomLoader.wadouri.dataSetCacheManager.get(parsed.url)?.byteArray?.buffer;
+        const ownEntry=ownsCacheMap.get(index)?.()??false;
+        const rawTransferable=ownEntry&&raw.buffer!==sourceBuffer&&raw.byteOffset===0&&raw.byteLength===raw.buffer.byteLength&&(raw.buffer instanceof ArrayBuffer);
+        const pixels=rawTransferable?raw:raw.slice();
+        if(rawTransferable)dropCacheMap.get(index)?.();
+        const prepMs=performance.now()-t;preparation.temporary(bytes*(pixels===raw?1:2));preparation.timing('copyMs',prepMs);
+        loadingTotals.pixelPreparationMs+=prepMs;const sent=performance.now();preparation.stage('transfer',index+1);
+        const scaled=image.preScale?.scaled;
+        const canTrustMinMax=!scaled&&Number.isFinite(image.minPixelValue)&&Number.isFinite(image.maxPixelValue)&&image.minPixelValue<=image.maxPixelValue;
+        const ack=request('slice',{index,pixels,slope:scaled?1:frame.slope,intercept:scaled?0:frame.intercept,...(canTrustMinMax?{minPixelValue:image.minPixelValue,maxPixelValue:image.maxPixelValue}:{})},[pixels.buffer]).then(()=>{
+          loadedSet.add(index);const tm=performance.now()-sent;preparation.timing('transferMs',tm);loadingTotals.transferToWorkerMs+=tm;
+        },(err)=>{if(!sliceError)sliceError=err;throw err;});
+        if(!opened){
+          await ack;if(index===middle)middleLoaded=true;
+        }else{
+          if(index===middle)middleLoaded=true;
+          sliceAcks.push(ack);
+          if(sliceAcks.length>=4){await sliceAcks.shift();if(sliceError)throw sliceError;}
+        }
+        preparation.completed(index+1,bytes);preparation.temporary(0);check();
+      },
+      completed:(loaded)=>{
+        count=loaded;loadingTotals.loaded=count;backend.loadedSlices=count;getViewerOpenTracker()?.progress(count,order.length,0);
+        const now=performance.now();
+        if(!opened&&count>=initialTarget&&middleLoaded&&order.length>initialTarget){
+          opened=true;backgroundLoading=true;firstOpenMs=Math.round(now-start);lastUiUpdateAt=now;
+          mark('loading',{loaded:count,total:order.length,progressive:true});
+          boundedPush(loadingBatches,{atMs:rounded(now-start),...loadingTotals},100);sampleMemory();
+          resolveInitial();return;
+        }
+        if(count===1||count===order.length||now-lastProgressAt>=200){
+          lastProgressAt=now;mark('loading',{loaded:count,total:order.length,progressive:opened});
+          boundedPush(loadingBatches,{atMs:rounded(now-start),...loadingTotals},100);sampleMemory();
+        }
+        const bgCostMs=backend.bgTickMs||backend.lastBgBurstMs||0;
+        const uiIntervalMs=Math.min(4000,Math.max(500,Math.round(bgCostMs*14)));
+        if(opened&&count>lastUiLoaded&&backend.inFlight===0&&now-lastUiUpdateAt>=uiIntervalMs){
+          if(backend.bgTickMs>0)backend.lastBgBurstMs=backend.bgTickMs;
+          backend.bgTickMs=0;
+          lastUiUpdateAt=now;lastUiLoaded=count;
+          window.dispatchEvent(new CustomEvent('orbital:web-cpu-slices-updated',{detail:{loaded:count,total:order.length,complete:false}}));
+        }
+      }
+    });
+    loadPromise.then(async()=>{
+      if(sliceAcks.length)await Promise.all(sliceAcks);
+      if(sliceError)throw sliceError;
+      if(closed||signal.aborted){releaseSource();return;}
+      preparation.ready();
+      if(opened){
+        backend.ready=true;
+        for(const w of readyWaiters.splice(0))w.resolve();
+        mark('ready',{total:order.length});
+        window.dispatchEvent(new CustomEvent('orbital:web-cpu-slices-updated',{detail:{loaded:count,total:order.length,complete:true}}));
+        releaseSource();
+      }else{
+        resolveInitial();
+      }
+    }).catch((error)=>{
+      if(!opened){rejectInitial(error);return;}
+      preparation.fail(error);
+      mark('error',{message:error?.message||String(error?.error||error)});
+      (window as any).__orbitalLastCpuReport=backend.report();
+      if(error?.name!=='AbortError')getViewerOpenTracker()?.fail('slice-load-failed');
+      releaseSource();
+      close();
+    });
+    await initialReady;
+    if(opened)return backend;

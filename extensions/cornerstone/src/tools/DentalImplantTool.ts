@@ -13,7 +13,7 @@ import type { Point3 } from './dentalGeometry';
 
 export const IMPLANT_EDIT = 'orbital:implant-edit';
 export const IMPLANT_UPDATED = 'orbital:implant-updated';
-const volumeId = (viewport: any): string | undefined => viewport?.getVolumeId?.();
+const volumeId = (viewport: any): string | undefined => viewport?.getVolumeId?.() || viewport?.getSourceVolumeIdentity?.();
 const is3D = viewport => String(viewport.type).toLowerCase().includes('3d');
 const copyPoints = item => item.data.handles.points.map(p => [...p] as Point3);
 const distance2 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -235,10 +235,11 @@ class DentalImplantTool extends LengthTool {
       viewport = cornerstone.getEnabledElement(element)?.viewport,
       worldPos = currentPoints.world as Point3;
     if (!viewport || is3D(viewport) || !worldPos?.every(Number.isFinite)) return;
-    const data = viewport.getImageData?.();
+    if (viewport.isMeasurementInputReady && !viewport.isMeasurementInputReady()) return;
+    const data = viewport.getNavigationBounds?.() || viewport.getImageData?.();
     if (data?.imageData && data.dimensions) {
       const index = data.imageData.worldToIndex(worldPos);
-      if (index.some((v, i) => v < 0 || v > data.dimensions[i] - 1)) return;
+      if (index.some((v, i) => v < -1e-5 || v > data.dimensions[i] - 1 + 1e-5)) return;
     }
     const implant = this.configuration.implant || {},
       length = implant.dimensions?.length || 10;

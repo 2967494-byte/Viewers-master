@@ -1,0 +1,12 @@
+{
+  "pass": true,
+  "version": "0.1.1-fast.1",
+  "platform": "Windows 10+",
+  "sha256": "e1f7568371f55f9087001e001aa85babd502ce57ee0e6f50f25fd80ed7a48dc2",
+  "packagedExeTest": true,
+  "nativeDecodeCancelRetryTest": true,
+  "sourceResolutionUnchanged": true,
+  "oldWindowsHardwareTestPending": false,
+  "decoder": "OpenJPEG 2.5.4",
+  "sharedUnpackRuntime": true
+}

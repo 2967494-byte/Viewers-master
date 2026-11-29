@@ -293,7 +293,7 @@ function initMPRToolGroup(extensionManager, toolGroupService, commandsManager) {
   // Focal point dot is now drawn by VerticalScaleOverlayTool directly
 
   tools.passive.push(
-    ...['Length', 'Angle', 'DentalLength2D', 'DentalLength3D', 'DentalAngle3D', 'DentalTapeLine', 'DentalTapeCurve', 'DentalCanal']
+    ...['Length', 'Angle', 'DentalLength2D', 'DentalLength3D', 'DentalAngle2D', 'DentalAngle3D', 'DentalTapeLine', 'DentalTapeCurve', 'DentalCanal']
       .map(toolName => ({ toolName })),
     { toolName: 'ReferenceLines' }
   );

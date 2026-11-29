@@ -1,0 +1,147 @@
+const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path');
+const assert=require('node:assert/strict');
+const base=process.env.CPU_TEST_URL||'http://127.0.0.1:5183/test/';
+const study=process.argv[2]||'C:/Users/Matvey/Downloads/appt_69562_daf9b6db2ca3/УРМАНОВА Е О ОТКР РОТ/Data';
+const out=path.resolve(__dirname,'../../tmp/web-cpu-full-test');fs.mkdirSync(out,{recursive:true});
+(async()=>{
+ const browser=await chromium.launch({headless:true,args:['--use-angle=d3d11','--disable-vulkan']});
+ const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];
+  if(process.env.CPU_TEST_MEMORY==='4')await page.addInitScript(()=>{
+    Object.defineProperty(navigator,'deviceMemory',{get:()=>4});Object.defineProperty(navigator,'hardwareConcurrency',{get:()=>2});
+    try{sessionStorage.setItem('orbital-cpu-budget-mib','1536')}catch{}
+  });
+ page.on('pageerror',e=>{errors.push(e.stack);console.log('PAGE ERROR',e.message);});
+ page.on('console',m=>{if(m.type()==='error')console.log('CONSOLE',m.text().slice(0,400));});
+ page.setDefaultTimeout(180000);
+ try {
+  await page.goto(base);await page.waitForTimeout(3000);
+  console.log('INITIAL', (await page.locator('body').innerText()).slice(0,1600));
+  const files=fs.readdirSync(study).filter(n=>/\.dcm$/i.test(n)).map(n=>path.join(study,n));
+  await page.locator('input[type=file]').first().setInputFiles(files);
+  const start=Date.now();
+  await page.waitForFunction(()=>window.__orbitalWebCpu?.report?.().events.some(e=>e.type==='ready'),null,{timeout:180000});
+  await page.waitForFunction(()=>document.querySelectorAll('[data-native-viewport]').length===3,null,{timeout:60000});
+  await page.waitForTimeout(4000);
+  console.log('READY',Date.now()-start);
+  await page.screenshot({path:path.join(out,'initial.png')});
+  fs.writeFileSync(path.join(out,'initial.json'),JSON.stringify({readyMs:Date.now()-start,report:await page.evaluate(()=>window.__orbitalWebCpu.report()),errors,body:await page.locator('body').innerText()},null,2));
+  assert.equal(await page.evaluate(()=>window.__orbitalWebCpu.report().computeMode),'cpu');
+  assert.equal((await page.evaluate(()=>window.__orbitalWebCpu.stats())).gpu,null);
+  console.log('BODY',(await page.locator('body').innerText()).slice(-1800));
+  await page.evaluate(()=>window.__orbitalWebCpu.setComputeMode('auto'));
+  await page.waitForFunction(()=>window.__orbitalWebCpu.report().lastPlane?.mode==='gpu');
+  const hybrid=await page.evaluate(async()=>{
+    const api=window.__orbitalWebCpu,before=await api.stats();
+    await api.setComputeMode('cpu');return {before,released:await api.stats()};
+  });
+  assert.equal(hybrid.released.gpu.textureBytes,0);
+  await page.waitForFunction(()=>window.__orbitalWebCpu.report().lastPlane?.mode==='cpu');
+  await page.evaluate(()=>window.__orbitalWebCpu.setComputeMode('auto'));
+  await page.waitForFunction(()=>window.__orbitalWebCpu.report().lastPlane?.mode==='gpu');
+  await page.waitForFunction(()=>['mpr-axial','mpr-coronal','mpr-sagittal'].every(id=>window.services.cornerstoneViewportService.getRenderingEngine().getViewport(id).isSourcePlaneReady()));
+  await page.evaluate(()=>window.__orbitalWebCpu.setGpuCache(false));
+  await page.waitForFunction(()=>window.__orbitalWebCpu.report().lastPlane?.cache?.enabled===false);
+  assert.equal((await page.evaluate(()=>window.__orbitalWebCpu.stats())).gpu.cache.residentBytes,0);
+  await page.evaluate(()=>window.__orbitalWebCpu.setGpuCache(true));
+  await page.waitForFunction(()=>window.__orbitalWebCpu.report().lastPlane?.cache?.enabled===true);
+  await page.waitForFunction(()=>['mpr-axial','mpr-coronal','mpr-sagittal'].every(id=>window.services.cornerstoneViewportService.getRenderingEngine().getViewport(id).isSourcePlaneReady()));
+  await page.evaluate(()=>window.__orbitalWebCpu.setComputeMode('auto'));
+  await page.waitForFunction(()=>window.__orbitalWebCpu.report().lastPlane?.cache?.hits>0);
+  await page.waitForFunction(()=>['mpr-axial','mpr-coronal','mpr-sagittal'].every(id=>window.services.cornerstoneViewportService.getRenderingEngine().getViewport(id).isSourcePlaneReady()));
+  if(process.env.CPU_TEST_LOAD_ONLY==='1'){
+    const stats=await page.evaluate(async()=>({worker:await window.__orbitalWebCpu.stats(),cacheBytes:window.cornerstone.cache.getCacheSize(),volumes:window.cornerstone.cache.getVolumes().length}));
+    assert.equal(stats.worker.frames,files.length);assert.equal(stats.volumes,0);assert(stats.cacheBytes<64*1024**2);assert.deepEqual(errors,[]);
+    fs.writeFileSync(path.join(out,'large-load.json'),JSON.stringify({stats,report:await page.evaluate(()=>window.__orbitalWebCpu.report()),errors},null,2));
+    console.log('LARGE LOAD',JSON.stringify(stats));return;
+  }
+  const geometry=await page.evaluate(()=>{
+    const engine=window.services.cornerstoneViewportService.getRenderingEngine();
+    return ['mpr-axial','mpr-coronal','mpr-sagittal'].map(id=>{const v=engine.getViewport(id),c=v.getCamera(),p=v.canvasToWorld(v.worldToCanvas(c.focalPoint));return {id,ready:v.isSourcePlaneReady(),roundtrip:Math.hypot(...p.map((x,i)=>x-c.focalPoint[i]))};});
+  });
+  assert(geometry.every(g=>g.ready&&g.roundtrip<0.001));
+  assert.equal(await page.evaluate(()=>window.cornerstone.cache.getVolumes().length),0);
+  const point=await page.evaluate(()=>window.services.cornerstoneViewportService.getRenderingEngine().getViewport('mpr-axial').getCamera().focalPoint);
+  const clickWorld=async(point)=>{await page.evaluate(point=>{
+    const v=window.services.cornerstoneViewportService.getRenderingEngine().getViewport('mpr-axial'),c=v.worldToCanvas(point),r=v.element.getBoundingClientRect(),x=r.left+c[0],y=r.top+c[1];
+    v.element.dispatchEvent(new MouseEvent('mousemove',{bubbles:true,clientX:x,clientY:y}));
+    v.element.dispatchEvent(new MouseEvent('mousedown',{bubbles:true,cancelable:true,button:0,buttons:1,clientX:x,clientY:y}));
+    document.dispatchEvent(new MouseEvent('mouseup',{bubbles:true,cancelable:true,button:0,buttons:0,clientX:x,clientY:y}));
+  },point);await page.waitForTimeout(600);};
+  await page.evaluate(()=>window.commandsManager.run('activateDentalTool',{tool:'length2d'}));
+  await clickWorld(point);await clickWorld(point.map((v,i)=>v+(i===0?3:i===1?4:0)));
+  const ruler=await page.evaluate(()=>window.cornerstoneTools.annotation.state.getAllAnnotations().find(a=>a.metadata.toolName==='DentalLength2D'&&a.data.dentalComplete));
+  assert(ruler,'2D ruler must complete');console.log('RULER',JSON.stringify({point,points:ruler.data.handles.points,value:ruler.data.cachedStats.dental.value}));assert(Math.abs(ruler.data.cachedStats.dental.value-5)<0.2);
+  await page.evaluate(()=>window.commandsManager.run('activateDentalTool',{tool:'implant',implant:{id:'pilot-test',name:'Тест 4 × 10',dimensions:{length:10,diameter:4},color:'#ffff00'}}));
+  await clickWorld(point);
+  const implant=await page.evaluate(()=>window.cornerstoneTools.annotation.state.getAllAnnotations().find(a=>a.metadata.toolName==='DentalImplant'));
+  assert(implant,'Implant must be placed');
+  await page.waitForFunction(()=>document.querySelector('.implant-editor'),null,{timeout:15000});
+  console.log('TOOLS',{rulerMm:ruler.data.cachedStats.dental.value,implant:implant.data.implant.name,geometry});
+  // Close its floating editor before navigating another pane.
+  await page.evaluate(()=>window.cornerstoneTools.annotation.selection.deselectAnnotation());
+  await page.evaluate(()=>window.commandsManager.run('activateDentalTool',{tool:'navigate'}));
+  await page.evaluate(()=>window.commandsManager.run('activateDentalTool',{tool:'canal'}));
+  await clickWorld(point.map((v,i)=>v+(i===0?8:0)));await clickWorld(point.map((v,i)=>v+(i===0?12:i===1?4:0)));
+  await page.keyboard.press('Enter');await page.waitForTimeout(300);
+  const canal=await page.evaluate(()=>window.cornerstoneTools.annotation.state.getAllAnnotations().find(a=>a.metadata.toolName==='DentalCanal'&&a.data.dentalComplete));
+  assert(canal,'Nerve canal must complete');
+  await page.evaluate(()=>window.commandsManager.run('activateDentalTool',{tool:'navigate'}));
+  await page.evaluate(()=>window.__orbitalWebCpu.setComputeMode('cpu'));
+  const animation=await page.evaluate(async()=>{
+    const v=window.services.cornerstoneViewportService.getRenderingEngine().getViewport('mpr-axial'),c=JSON.parse(JSON.stringify(v.getCamera()));
+    window.__cpuCamera=c;let last=v.getCurrentImageId(),updates=0,ticks=0;const start=performance.now();
+    while(performance.now()-start<1600){const a=.1+Math.sin(ticks*.09)*.2,n=[Math.sin(a),0,-Math.cos(a)],d=Math.hypot(...c.position.map((p,i)=>p-c.focalPoint[i]));v.setCamera({viewPlaneNormal:n,viewUp:[0,-1,0],focalPoint:c.focalPoint,position:c.focalPoint.map((p,i)=>p+n[i]*d)});ticks++;if(v.getCurrentImageId()!==last){updates++;last=v.getCurrentImageId();}await new Promise(r=>setTimeout(r,16));}
+    return {ticks,updates};
+  });
+  assert(animation.updates>=3,JSON.stringify(animation));console.log('ROTATION',animation);
+  const diagnostic=await page.evaluate(()=>window.__orbitalWebCpu.report());
+  assert.equal(diagnostic.version,9);assert.equal(diagnostic.diagnosticBuild,'cpu-isolation-v9');
+  assert.equal(diagnostic.computeMode,'cpu');assert.equal(diagnostic.lastPlane.mode,'cpu');
+  assert(diagnostic.performance.recentCalculations.some(x=>x.cpuPath==='direct-orthogonal'));
+  assert(diagnostic.performance.recentCalculations.some(x=>x.cpuPath==='trilinear'));
+  assert(diagnostic.performance.counts.requested>0);assert(diagnostic.performance.counts.published>0);
+  assert(diagnostic.performance.recentCalculations.length<=240);assert(diagnostic.performance.recentPresentations.length<=240);
+  const gpuTimings=diagnostic.performance.recentCalculations.filter(x=>x.mode==='gpu'&&x.stages);
+  assert(gpuTimings.length>0);assert(gpuTimings.every(x=>Object.values(x.stages).every(v=>Number.isFinite(v)&&v>=0)));
+  assert(gpuTimings.some(x=>x.packing?.avoidedRowViews>0));
+  assert(gpuTimings.every(x=>x.packing.inputFormat==='R16UI'&&x.packing.inputBytesPerVoxel===2));
+  assert(gpuTimings.some(x=>x.cache?.hits>0));assert(gpuTimings.every(x=>x.cache.residentBytes<=48*1024**2));
+  assert(gpuTimings.some(x=>x.tiles<x.packing.baseline64GridTiles));
+  assert(gpuTimings.every(x=>Number.isFinite(x.stages.outputAllocMs)&&Number.isFinite(x.stages.errorCheckMs)&&Number.isFinite(x.stages.tileBindCheckMs)));
+  assert.equal(diagnostic.performance.loadingTotals.loaded,files.length);assert(diagnostic.performance.loadingTotals.decodeMs>0);
+  assert(diagnostic.performance.memorySamples.length>0);assert(gpuTimings.every(x=>x.transport&&Number.isFinite(x.transport.toWorkerMs)&&Number.isFinite(x.transport.fromWorkerMs)));
+  assert(diagnostic.performance.recentPresentations.some(x=>x.stage==='render-event'));
+  fs.writeFileSync(path.join(out,'timing-diagnostics.json'),JSON.stringify(diagnostic,null,2));console.log('TIMING DIAGNOSTICS OK',diagnostic.performance.counts);
+  await page.evaluate(()=>window.services.cornerstoneViewportService.getRenderingEngine().getViewport('mpr-axial').setCamera(window.__cpuCamera));
+  await page.waitForFunction(()=>window.services.cornerstoneViewportService.getRenderingEngine().getViewport('mpr-axial').isSourcePlaneReady());
+  await page.getByRole('button',{name:'Череп 3D',exact:true}).click();
+  await page.waitForFunction(()=>document.querySelector('.web-cpu-skull p')?.textContent.includes('MPR в исходном'),null,{timeout:120000});
+  await page.screenshot({path:path.join(out,'skull.png')});
+  console.log('SKULL',await page.locator('.web-cpu-skull p').innerText());
+  assert.equal(await page.locator('.web-cpu-skull-canvas').getAttribute('data-implant-count'),'1');
+  assert.equal(await page.locator('.web-cpu-skull-canvas').getAttribute('data-canal-count'),'1');
+  await page.getByRole('button',{name:'Панорама',exact:true}).last().click();
+  await page.waitForTimeout(500);
+  await page.getByRole('button',{name:'Открыть редактор автопанорамы',exact:true}).click();
+  await page.waitForTimeout(4000);
+  await page.screenshot({path:path.join(out,'editor.png')});
+  console.log('EDITOR',(await page.locator('body').innerText()).slice(-1800));
+  assert.deepEqual(errors,[]);
+  await page.getByRole('button',{name:'Вернуться в MPR',exact:true}).click();
+  await page.evaluate(()=>window.dispatchEvent(new Event('orbital:release-study-resources')));
+  await page.waitForFunction(()=>window.__orbitalNativePlanes?.closed);
+  assert.equal(await page.evaluate(()=>window.cornerstoneTools.annotation.state.getAllAnnotations().filter(a=>a.metadata.toolName==='DentalImplant'||a.metadata.toolName==='DentalLength2D').length),0);
+  fs.writeFileSync(path.join(out,'features.json'),JSON.stringify({pass:true,cleanup:true,errors,geometry,animation,rulerMm:ruler.data.cachedStats.dental.value,implant:implant.data.implant.name,canal3d:true,indexSHA256:require('node:crypto').createHash('sha256').update(fs.readFileSync(path.join(__dirname,'dist/index.html'))).digest('hex')},null,2));
+  console.log('CLEANUP OK');
+  await page.locator('[data-cy="return-to-work-list"]').click();
+  await page.locator('input[type=file]').first().waitFor({state:'attached'});
+  await page.evaluate(()=>{delete window.__orbitalWebCpu;});
+  const second='C:/Users/Matvey/Downloads/appt_69561_6cdd00e5c1d5/УРМАНОВА Е О ЗАКР РОТ/Data';
+  const secondFiles=fs.readdirSync(second).filter(n=>/\.dcm$/i.test(n)).map(n=>path.join(second,n));
+  await page.locator('input[type=file]').first().setInputFiles(secondFiles);
+  await page.waitForFunction(()=>window.__orbitalWebCpu?.report?.().events.some(e=>e.type==='ready'),null,{timeout:180000});
+  await page.waitForFunction(()=>['mpr-axial','mpr-coronal','mpr-sagittal'].every(id=>window.services.cornerstoneViewportService.getRenderingEngine()?.getViewport(id)?.isSourcePlaneReady?.()),null,{timeout:60000});
+  assert.equal((await page.evaluate(()=>window.__orbitalWebCpu.stats())).frames,secondFiles.length);
+  assert.deepEqual(errors,[]);console.log('SECOND STUDY OK');
+ } finally {await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1});

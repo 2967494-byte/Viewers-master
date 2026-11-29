@@ -37,7 +37,7 @@ jest.mock('@cornerstonejs/tools', () => ({
 }));
 jest.mock('./panoramaSession', () => ({ getPanoramaSession: jest.fn() }));
 
-function setup() {
+function setup(native = false) {
   let items: any[] = [
     {
       annotationUID: 'one',
@@ -82,6 +82,12 @@ function setup() {
   });
   (cache.getVolume as jest.Mock).mockReturnValue(volume);
   (getPanoramaSession as jest.Mock).mockReturnValue(session);
+  const getNativeContext = native ? () => ({ manifest: volume }) : undefined;
+  if (native) {
+    (source as any).getVolumeId = undefined;
+    (source as any).getSourceVolumeIdentity = () => 'native:source:frame-a';
+    items.forEach(item => { item.metadata.dentalVolumeId = 'native:source:frame-a'; });
+  }
   (annotation.state.getAnnotations as jest.Mock).mockImplementation(() => items);
   (annotation.visibility.isAnnotationVisible as jest.Mock).mockReturnValue(true);
   (annotation.selection.isAnnotationSelected as jest.Mock).mockReturnValue(true);
@@ -98,7 +104,7 @@ function setup() {
     React.createElement(
       'svg',
       null,
-      React.createElement(PanoramaImplants, { element, sourceViewportId: 'mpr-axial', snapshot })
+      React.createElement(PanoramaImplants, { element, sourceViewportId: 'mpr-axial', snapshot, getNativeContext })
     )
   );
   const flush = () =>
@@ -136,6 +142,7 @@ function setup() {
             element,
             sourceViewportId: 'mpr-axial',
             snapshot,
+            getNativeContext,
           })
         )
       );
@@ -150,6 +157,15 @@ function setup() {
 
 describe('live implants in the panorama', () => {
   afterEach(() => jest.restoreAllMocks());
+  it('projects implants from a stack-backed source without requesting a full volume', () => {
+    const v = setup(true);
+    expect(v.points()).toBeDefined();
+    expect(cache.getVolume).not.toHaveBeenCalled();
+    v.items[0].metadata.dentalVolumeId = 'native:another-source:frame-a';
+    v.signal(); v.flush();
+    expect(v.points()).toBeUndefined();
+    v.dispose();
+  });
   it('shows only visible implants belonging to the actual volume and frame of reference', () => {
     const v = setup(),
       base = v.items[0];

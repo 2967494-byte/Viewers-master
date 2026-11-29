@@ -1,0 +1,14 @@
+const assert=require('node:assert/strict');
+const {selectVolumeEntries:select}=require('../shared/volume/localSeries.cjs');
+const entry=(seriesUID,extra={})=>({header:{seriesUID,samples:1,photo:'MONOCHROME2',frames:1,spatial:true,derived:false,...extra}});
+const volume=[entry('1.2'),entry('1.2'),entry('1.2')];
+const preview=entry('1.3',{samples:3,photo:'YBR_FULL',spatial:false,derived:true});
+assert.deepEqual(select([preview,...volume]),volume);
+assert.deepEqual(select(volume),volume);
+assert.throws(()=>select([...volume,entry('1.4'),entry('1.4')]),/несколько/);
+assert.throws(()=>select([...volume,{header:{...preview.header,derived:false}}]),/превью/);
+assert.throws(()=>select([...volume,{header:{...preview.header,spatial:true}}]),/превью/);
+assert.throws(()=>select([...volume,entry('1.2',{spatial:false}),preview]),/неоднозначный/);
+assert.throws(()=>select([...volume,entry('1.5',{spatial:false})]),/превью/);
+assert.throws(()=>select([{header:{}}]),/идентификатор/);
+console.log('PASS: separate derived color preview excluded; multiple spatial series and malformed volume members rejected');

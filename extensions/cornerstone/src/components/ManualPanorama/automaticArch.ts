@@ -56,13 +56,16 @@ export async function detectDentalArch({
   bounds,
   signal,
   onProgress = () => {},
+  readPlane,
 }: {
-  sample: Sampler;
+  sample?: Sampler;
+  readPlane?: (grid: { xmin: number; ymin: number; z: number; spacing: number; width: number; height: number }) => Promise<Float32Array>;
   bounds: WorldBounds;
   signal: AbortSignal;
   onProgress?: (percent: number) => void;
 }): Promise<AutomaticArch> {
   checkCancelled(signal);
+  if (!sample && !readPlane) throw failure();
   if (!bounds.every(Number.isFinite)) throw failure();
   const [xmin, xmax, ymin, ymax, zmin, zmax] = bounds;
   const sx = xmax - xmin,
@@ -78,8 +81,10 @@ export async function detectDentalArch({
   for (let k = 0; k < count; k++) {
     checkCancelled(signal);
     const z = zmin + ((k + 0.5) * sz) / count;
-    const pixels = new Float32Array(width * height);
-    for (let y = 0; y < height; y++) {
+    const pixels = readPlane ? await readPlane({ xmin, ymin, z, spacing, width, height }) : new Float32Array(width * height);
+    checkCancelled(signal);
+    if (pixels.length !== width * height) throw new Error('Неполные данные поиска дуги');
+    if (!readPlane) for (let y = 0; y < height; y++) {
       if (y % 20 === 0) {
         await yieldToUI();
         checkCancelled(signal);
@@ -87,13 +92,14 @@ export async function detectDentalArch({
       for (let x = 0; x < width; x++) {
         let maximum = -Infinity;
         for (const dz of [-2, 0, 2]) {
-          const value = sample(xmin + x * spacing, ymin + y * spacing, z + dz);
+          const value = sample!(xmin + x * spacing, ymin + y * spacing, z + dz);
           if (Number.isFinite(value)) maximum = Math.max(maximum, value);
         }
         pixels[y * width + x] = maximum;
         if ((y * width + x) % 17 === 0 && Number.isFinite(maximum)) values.push(maximum);
       }
     }
+    if (readPlane) for (let i = 0; i < pixels.length; i += 17) if (Number.isFinite(pixels[i])) values.push(pixels[i]);
     planes.push({ z, pixels });
     onProgress(Math.round((55 * (k + 1)) / count));
   }

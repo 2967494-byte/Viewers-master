@@ -5,6 +5,7 @@ import {
 } from '@cornerstonejs/core/loaders';
 import dicomImageLoader from '@cornerstonejs/dicom-image-loader';
 import { errorHandler, utils } from '@ohif/core';
+import { getOrbitalDecodeBudget, getOrbitalCpuDecodeBudget } from '@ohif/core/src/constants/orbitalDecodeBudget';
 
 const { registerVolumeLoader } = volumeLoader;
 
@@ -20,11 +21,13 @@ export default function initWADOImageLoader(
     cornerstoneStreamingDynamicImageVolumeLoader
   );
 
+  const isWebCpu = appConfig?.desktopPreparedVolume?.backend === 'web-cpu';
+  const maxWebWorkers = isWebCpu
+    ? getOrbitalCpuDecodeBudget(navigator, appConfig.maxNumberOfWebWorkers).decoders
+    : getOrbitalDecodeBudget(navigator, appConfig.maxNumberOfWebWorkers).decoders;
+
   dicomImageLoader.init({
-    maxWebWorkers: Math.min(
-      Math.max(navigator.hardwareConcurrency - 1, 1),
-      appConfig.maxNumberOfWebWorkers
-    ),
+    maxWebWorkers,
     beforeSend: function (xhr) {
       //TODO should be removed in the future and request emitted by DicomWebDataSource
       const sourceConfig = extensionManager.getActiveDataSource()?.[0].getConfig() ?? {};

@@ -1,0 +1,2 @@
+const path=require('node:path');
+(async()=>{const {build}=await import('../web-canvas-mpr-20261121/node_modules/vite/dist/node/index.js');await build({configFile:false,root:__dirname,build:{outDir:path.join(__dirname,'dist'),emptyOutDir:false,target:'es2020',lib:{entry:path.join(__dirname,'cpu.worker.ts'),formats:['es'],fileName:()=> 'cpu-worker.js'},rollupOptions:{output:{inlineDynamicImports:true}}}});})().catch(e=>{console.error(e);process.exitCode=1;});

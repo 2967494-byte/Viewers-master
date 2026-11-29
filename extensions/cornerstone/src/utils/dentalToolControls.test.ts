@@ -60,6 +60,15 @@ describe('Dental toolbar tool bindings', () => {
     activateDentalTool([mpr, vr], 'navigate');
     expect(mpr.setToolActive).toHaveBeenCalledWith('Crosshairs', expect.anything());
   });
+  it('uses the persistent planar angle only in native mode', () => {
+    document.body.classList.add('native-plane-mode');
+    try {
+      const mpr=makeGroup('mpr','Crosshairs'),vr=makeGroup('mpr-3d','TrackballRotate');
+      activateDentalTool([mpr,vr],'angle2d');
+      expect(mpr.setToolActive).toHaveBeenCalledWith('DentalAngle2D',expect.anything());
+      expect(vr.setToolActive).toHaveBeenCalledWith('TrackballRotate',expect.anything());
+    } finally { document.body.classList.remove('native-plane-mode'); }
+  });
   it('passes the model and one-shot callback to MPR, preserves 3D rotation and ignores unrelated groups', () => {
     const mpr = makeGroup('mpr', 'Crosshairs'),
       vr = makeGroup('mpr-3d', 'TrackballRotate'),

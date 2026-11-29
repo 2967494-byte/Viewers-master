@@ -1,0 +1,7 @@
+<!doctype html><html lang="ru"><meta charset="utf-8"><title>ORBITAL · Блочный MPR — прототип</title><link rel="stylesheet" href="/style.css">
+<header><b>ORBITAL <span>LAB</span></b><div>Веб-прототип · три среза без полной 3D-текстуры</div></header>
+<section class="controls"><label>Наклон X <input id="rx" type="range" min="-60" max="60" value="0"><output id="rxv">0°</output></label><label>Y <input id="ry" type="range" min="-60" max="60" value="0"><output id="ryv">0°</output></label><label>Z <input id="rz" type="range" min="-60" max="60" value="0"><output id="rzv">0°</output></label><button id="reset">Сброс</button><button id="release">Освободить ресурсы</button></section>
+<section class="labels"><label>XY <input id="z" type="range" min="0" value="0"></label><label>XZ <input id="y" type="range" min="0" value="0"></label><label>YZ <input id="x" type="range" min="0" value="0"></label></section>
+<main><canvas id="view"></canvas><div id="status" role="status">Проверяем WebGL 2…</div></main>
+<section class="controls"><label>Ширина окна <input id="ww" type="range" min="100" max="6000" value="3000"></label><label>Центр окна <input id="wc" type="range" min="-1000" max="3000" value="500"></label></section>
+<footer><pre id="metrics"></pre><p>Тест движка, не диагностический интерфейс. XY / XZ / YZ обозначают плоскости исходной сетки. Колесо — прокрутка, нажатие на срез — общий центр. Исходное разрешение; без прореживания слоёв.</p></footer><script type="module" src="/app.mjs"></script></html>

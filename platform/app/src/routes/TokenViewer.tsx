@@ -19,41 +19,53 @@ const TokenViewer: React.FC = () => {
 
   useEffect(() => {
     const controller = new AbortController();
-    let active = true;
     setAccessError(null);
     setAccessGranted(false);
     setPatientReturnUrl(null);
     const resolve = async () => {
+      let httpStatus: number | undefined;
       try {
         if (disabled || !resolveUrl) throw new Error('Открытие из личного кабинета пока не подключено.');
         if (!token) throw new Error('Не указан код доступа к исследованию.');
         s3FileService.clearStudyAccess();
         const response = await fetch(resolveUrl.replace('{token}', encodeURIComponent(token)), {
-          credentials: 'include', signal: controller.signal, referrerPolicy: 'no-referrer',
+          credentials: 'include', signal: controller.signal, referrerPolicy: 'no-referrer', cache: 'no-store',
           headers: { Accept: 'application/json' },
         });
-        if (!response.ok) throw new Error(response.status === 401 || response.status === 403
-          ? 'Нет доступа к исследованию. Войдите в личный кабинет и откройте его заново.'
-          : 'Не удалось получить доступ к исследованию из личного кабинета.');
+        if (!response.ok) {
+          httpStatus = response.status;
+          if (httpStatus === 401) throw new Error('Войдите в личный кабинет и откройте исследование заново.');
+          if (httpStatus === 403) throw new Error('Кабинет отказал в доступе к исследованию.');
+          if (httpStatus === 404 || httpStatus === 410) {
+            throw new Error('Ссылка на исследование больше не действует. Откройте исследование заново из личного кабинета.');
+          }
+          throw new Error('Не удалось получить доступ к исследованию из личного кабинета.');
+        }
         const launch = validateViewerLaunch(await response.json());
-        if (!active) return;
+        if (controller.signal.aborted) return;
         s3FileService.setStudyAccess(launch.s3Prefix, launch.access.resources, launch.access.expiresAt);
         setAccessGranted(true);
-        await loadFromS3(launch.s3Prefix, { sourceVersion: launch.sourceVersion,
-          patientReturnUrl: patientCardReturnUrl(launch.s3Prefix, resolveUrl, window.location.href) });
+        await loadFromS3(launch.s3Prefix, {
+          sourceVersion: launch.sourceVersion,
+          patientReturnUrl: patientCardReturnUrl(launch.s3Prefix, resolveUrl, window.location.href),
+          // Back must skip the short-lived launch URL once the study is open.
+          replaceHistoryEntry: true,
+          signal: controller.signal,
+        });
       } catch (failure: any) {
-        if (active && failure.name !== 'AbortError') getViewerOpenTracker()?.fail('access-or-index-error');
-        if (active && failure.name !== 'AbortError') setAccessError(failure.message || 'Ошибка доступа к исследованию');
+        if (controller.signal.aborted || failure?.name === 'AbortError') return;
+        getViewerOpenTracker()?.fail('access-or-index-error', httpStatus);
+        setAccessError(failure?.message || 'Ошибка доступа к исследованию');
       }
     };
     resolve();
-    return () => { active = false; controller.abort(); };
+    return () => controller.abort();
   }, [token, disabled, resolveUrl, loadFromS3]);
 
   const message = accessError || error;
   return (
     <StudyLoadingScreen accessGranted={accessGranted} progress={progress} error={message} onBack={() => {
-      if (!returnToPatientCard()) navigate('/');
+      if (!returnToPatientCard(url => window.location.replace(url))) navigate('/', { replace: true });
     }} />
   );
 };

@@ -22,6 +22,7 @@ export function activateDentalTool(
 ) {
   if (tool !== 'navigate' && !DENTAL_TOOL_NAMES[tool]) return false;
   const planar = tool === 'length2d' || tool === 'angle2d' || tool === 'implant';
+  const nativeAngle = tool === 'angle2d' && typeof document !== 'undefined' && document.body.classList.contains('native-plane-mode');
   if (!groups.some(group => group.id === 'mpr')) return false;
   for (const group of groups.filter(g => g.id === 'mpr' || g.id === 'mpr-3d')) {
     const name =
@@ -29,7 +30,7 @@ export function activateDentalTool(
         ? group.id === 'mpr-3d'
           ? 'TrackballRotate'
           : 'Crosshairs'
-        : DENTAL_TOOL_NAMES[tool];
+        : nativeAngle ? 'DentalAngle2D' : DENTAL_TOOL_NAMES[tool];
     if (!group.hasTool(name)) continue;
     if (name === 'Crosshairs' || name === 'TrackballRotate')
       installImplantDragPriority(group, name);

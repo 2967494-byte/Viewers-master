@@ -19,7 +19,10 @@ export function installViewerOpenTelemetry(engine: any) {
       timed ? performance.now() - before : undefined);
     const tracker = getViewerOpenTracker();
     if (result?.element && MPR_TELEMETRY_IDS.includes(viewport.id)) {
-      const volume = cache.getVolume(viewport.getVolumeId?.());
+      const volumeId = viewport.getVolumeId?.();
+      // Stack-backed native planes have no full volume. Diagnostics must never
+      // throw after drawing and abort the remaining viewport render batch.
+      const volume = volumeId ? cache.getVolume(volumeId) : null;
       const gl = volume?.vtkOpenGLTexture?.get?.()?.context;
       if (gl && !gl.isContextLost?.() && viewport.canvas?.width > 0 && viewport.canvas?.height > 0) {
         const code = getGraphicsRecovery() === 'rebuilding' ? gl.getError?.() : 0;

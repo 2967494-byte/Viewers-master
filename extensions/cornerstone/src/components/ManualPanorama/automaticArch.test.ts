@@ -10,6 +10,18 @@ function jaw(x: number, y: number, z: number) {
   return -800 + Math.max(arch, spine, metal);
 }
 
+it('uses the same bounded search planes and arch with an asynchronous native plane source', async () => {
+  const signal = new AbortController().signal;
+  const expected = await detectDentalArch({ sample: jaw, bounds, signal });
+  const readPlane = jest.fn(async ({ xmin, ymin, z, spacing, width, height }) => {
+    expect(width).toBeLessThanOrEqual(160);expect(height).toBeLessThanOrEqual(160);
+    return Float32Array.from({ length: width * height }, (_, i) => Math.max(...[-2, 0, 2].map(dz =>
+      jaw(xmin + (i % width) * spacing, ymin + Math.floor(i / width) * spacing, z + dz))));
+  });
+  const actual = await detectDentalArch({ readPlane, bounds, signal });
+  expect(actual).toEqual(expected);expect(readPlane.mock.calls.length).toBeLessThanOrEqual(40);
+}, 20000);
+
 // A bright closed cranial shell is a stronger geometric U-match than the toothless jaw below it.
 function headWithJaw(teeth: number, includeJaw = true) {
   return (x: number, y: number, z: number) => {

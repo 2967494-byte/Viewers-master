@@ -1,3 +1,5 @@
+> **Просмотрщик ORBITAL 3D — актуальное состояние (22.11.2026):** [режимы GPU/CPU, бой, тестовый стенд, Windows-сборки, диагностика и оставшиеся проблемы](docs/ПРОСМОТРЩИКИ-И-СБОРКИ-2026-11-20.md).
+
 > **ORBITAL 3D fork:** перенос на MacBook, карта нашего viewer и начало iOS-разработки — [MAC_START_HERE.md](MAC_START_HERE.md). [ТЗ приложения с офлайн-просмотром](docs/specs/doctor-ios-app-tz-2026-11-04.md) · [Этапы контрольных сборок](docs/specs/doctor-ios-implementation-stages-2026-11-04.md).
 
 <!-- prettier-ignore-start -->

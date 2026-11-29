@@ -121,6 +121,23 @@ describe('Default panorama in the existing lower-right viewport', () => {
     global.requestAnimationFrame = previousRAF;
     global.cancelAnimationFrame = previousCancel;
   });
+  it('uses native geometry and raster, navigates the full source and does not offer an unimplemented skull', async () => {
+    const manifest = {}, native = { manifest, raster: {
+      detectArch: jest.fn().mockResolvedValue({ points, sliceZ: 7 }),
+      panorama: jest.fn().mockResolvedValue({ width: 2, height: 2, widthMm: 20, heightMm: 20, pixels: new Float32Array(4) }),
+    }};
+    source.getSourceVolumeIdentity = () => 'native-source';
+    source.getNavigationBounds = () => ({ dimensions: [100, 100, 100], imageData: { worldToIndex: p => p } });
+    const tool = { setToolCenter: jest.fn() };
+    (ToolGroupManager.getToolGroupForViewport as jest.Mock).mockReturnValue({ getActivePrimaryMouseButtonTool: () => 'Crosshairs', getToolInstance: () => tool });
+    const view = render(React.createElement(AutomaticPanoramaPane, { element: target.element, getNativeContext: () => native }));
+    await flush();
+    await waitFor(() => expect(view.getByLabelText('Автопанорама исследования')).toBeTruthy());
+    expect(native.raster.panorama).toHaveBeenCalledTimes(1);expect(cache.getImage).not.toHaveBeenCalled();
+    expect(view.queryByRole('button', { name: 'Показать череп' })).toBeNull();
+    fireEvent.click(view.getByLabelText('Автопанорама исследования'));
+    expect(tool.setToolCenter).toHaveBeenCalledTimes(1);
+  });
 
   it('waits for all slices, builds once and toggles the skull without rebuilding', async () => {
     volume.loadStatus.loaded = false;
@@ -204,9 +221,10 @@ describe('Default panorama in the existing lower-right viewport', () => {
   it('cancels a previous study and ignores its late result', async () => {
     let finish;
     (detectDentalArch as jest.Mock).mockImplementationOnce(
-      () =>
-        new Promise(resolve => {
+      ({ signal }) =>
+        new Promise((resolve, reject) => {
           finish = resolve;
+          signal.addEventListener('abort', () => reject(new DOMException('Cancelled', 'AbortError')), { once: true });
         })
     );
     const view = render(React.createElement(AutomaticPanoramaPane, { element: target.element }));

@@ -21,10 +21,12 @@ function PanoramaImplants({
   element,
   sourceViewportId,
   snapshot,
+  getNativeContext = undefined,
 }: {
   element: HTMLDivElement;
   sourceViewportId: string;
   snapshot: PanoramaSnapshot;
+  getNativeContext?: () => any;
 }) {
   const geometry = useMemo(() => preparePanoramaImplantGeometry(snapshot), [snapshot]);
   const [shapes, setShapes] = useState<Shape[]>([]);
@@ -40,11 +42,12 @@ function PanoramaImplants({
       frame = 0;
       const enabled = getEnabledElement(element);
       const source = enabled?.renderingEngine?.getViewport(sourceViewportId) as VolumeViewport;
-      const volumeId = (enabled?.viewport as BaseVolumeViewport)?.getVolumeId?.();
-      const volume = volumeId && cache.getVolume(volumeId);
+      const native = getNativeContext?.();
+      const volumeId = native ? (source as any)?.getSourceVolumeIdentity?.() : (enabled?.viewport as BaseVolumeViewport)?.getVolumeId?.();
+      const volume = native?.manifest || (volumeId && cache.getVolume(volumeId));
       const valid =
         volume &&
-        source?.getVolumeId?.() === volumeId &&
+        (native ? (source as any)?.getSourceVolumeIdentity?.() : source?.getVolumeId?.()) === volumeId &&
         getPanoramaSession(volume).state.snapshot === snapshot;
       const items = valid
         ? (annotation.state.getAnnotations('DentalImplant', source.element) || [])
@@ -123,7 +126,7 @@ function PanoramaImplants({
       windowEvents.forEach(name => window.removeEventListener(name, schedule));
       document.removeEventListener(Enums.Events.VOLUME_VIEWPORT_NEW_VOLUME, schedule, true);
     };
-  }, [element, sourceViewportId, snapshot, geometry]);
+  }, [element, sourceViewportId, snapshot, geometry, getNativeContext]);
   return (
     <g
       data-panorama-implants="true"

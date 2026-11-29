@@ -27,6 +27,21 @@ import {
 
 type Draft = { annotation: any; element: HTMLDivElement; preview?: Point3; cleanup: () => void };
 const drafts = new Map<string, Draft>();
+const edits = new Map<string, { source: string; end: () => void }>();
+const inputReady = viewport => viewport.isMeasurementInputReady?.() ?? viewport.isSourcePlaneReady?.() ?? true;
+
+export function clearNativeDentalAnnotations(source: string) {
+  if (!source) return;
+  for (const edit of [...edits.values()]) if (edit.source === source) edit.end();
+  for (const item of [...annotation.state.getAllAnnotations()]) {
+    if (item.metadata?.dentalSourceIdentity !== source) continue;
+    if (!cancelDentalDraft(item.annotationUID)) annotation.state.removeAnnotation(item.annotationUID);
+  }
+  renderDentalAnnotations();
+}
+if (typeof document !== 'undefined') document.addEventListener('orbital:native-source-closed', (event: CustomEvent) => {
+  clearNativeDentalAnnotations(event.detail?.identity);
+});
 
 export const hasDentalDraft = () => drafts.size > 0;
 
@@ -48,6 +63,11 @@ export function renderDentalAnnotations() {
 }
 
 function sameVolume(item, viewport) {
+  if (typeof viewport.getSourceVolumeIdentity === 'function' || item.metadata.dentalSourceIdentity !== undefined) {
+    const identity = viewport.getSourceVolumeIdentity?.();
+    return !!identity && item.metadata.dentalSourceIdentity === identity &&
+      item.metadata.FrameOfReferenceUID === viewport.getFrameOfReferenceUID();
+  }
   return (
     item.metadata.FrameOfReferenceUID === viewport.getFrameOfReferenceUID() &&
     item.metadata.dentalVolumeId === viewport.getVolumeId?.()
@@ -56,6 +76,7 @@ function sameVolume(item, viewport) {
 
 /** Pick a visible volume surface, never the arbitrary focal plane behind a 3D canvas. */
 export function pickDentalPoint(viewport, canvas: [number, number], world: Point3): Point3 | null {
+  if (!inputReady(viewport)) return null;
   if (viewport.type !== Enums.ViewportType.VOLUME_3D) return [...world];
   const picker = vtkCellPicker.newInstance({ opacityThreshold: 0.2 });
   try {
@@ -89,6 +110,7 @@ class DentalMeasurementTool extends AnnotationTool {
       const draft = drafts.get(this.getToolName());
       const viewport = getEnabledElement(evt.detail.element)?.viewport as any;
       if (!draft || !viewport || !sameVolume(draft.annotation, viewport)) return false;
+      if (!inputReady(viewport)) return false;
       // Avoid a costly volume pick for every pointer movement.
       draft.preview =
         viewport.type === Enums.ViewportType.VOLUME_3D
@@ -146,7 +168,11 @@ class DentalMeasurementTool extends AnnotationTool {
     if (evt.detail.event?.button > 0) return;
     const { element, currentPoints } = evt.detail;
     const viewport = getEnabledElement(element)?.viewport as any;
-    if (!viewport?.getVolumeId?.()) return;
+    if (!viewport) return;
+    const native = typeof viewport.getSourceVolumeIdentity === 'function';
+    const sourceIdentity = viewport.getSourceVolumeIdentity?.();
+    const volumeId = viewport.getVolumeId?.();
+    if (native ? !sourceIdentity : !volumeId) return;
     let point = pickDentalPoint(viewport, currentPoints.canvas, currentPoints.world);
     if (!point) return;
     const name = this.getToolName();
@@ -172,7 +198,8 @@ class DentalMeasurementTool extends AnnotationTool {
         metadata: {
           toolName: name,
           FrameOfReferenceUID: viewport.getFrameOfReferenceUID(),
-          dentalVolumeId: viewport.getVolumeId(),
+          dentalVolumeId: volumeId,
+          ...(native ? { dentalSourceIdentity: sourceIdentity } : {}),
           viewPlaneNormal: [...camera.viewPlaneNormal],
           viewUp: [...camera.viewUp],
         },
@@ -265,6 +292,7 @@ class DentalMeasurementTool extends AnnotationTool {
     const { element, currentPoints } = evt.detail;
     const viewport = getEnabledElement(element)?.viewport as any;
     if (!viewport) return false;
+    if (!inputReady(viewport)) return false;
     const items = this.filterInteractableAnnotationsForElement(
       element,
       annotation.state.getAnnotations(this.getToolName(), element) || []
@@ -298,6 +326,7 @@ class DentalMeasurementTool extends AnnotationTool {
         renderDentalAnnotations();
       };
       const end = () => {
+        edits.delete(item.annotationUID);
         element.removeEventListener(ToolEnums.Events.MOUSE_DRAG, drag);
         element.removeEventListener(ToolEnums.Events.MOUSE_UP, end);
         window.removeEventListener('blur', end);
@@ -306,6 +335,7 @@ class DentalMeasurementTool extends AnnotationTool {
       };
       this.stopEditing?.();
       this.stopEditing = end;
+      if (item.metadata.dentalSourceIdentity) edits.set(item.annotationUID, { source: item.metadata.dentalSourceIdentity, end });
       element.addEventListener(ToolEnums.Events.MOUSE_DRAG, drag);
       element.addEventListener(ToolEnums.Events.MOUSE_UP, end);
       window.addEventListener('blur', end);
@@ -434,7 +464,7 @@ class DentalMeasurementTool extends AnnotationTool {
         const labelAt = viewport.worldToCanvas(paths[0][paths[0].length - 1]);
         const label =
           this.configuration.kind === 'angle'
-            ? `${value.toFixed(1)}° · 3D`
+            ? `${value.toFixed(1)}° · ${this.configuration.planar ? '2D' : '3D'}`
             : `${value.toFixed(1)} мм${canal ? ' · канал' : this.configuration.planar ? ' · 2D' : ' · 3D'}`;
         item.data.cachedStats.dental = {
           value,
@@ -473,6 +503,10 @@ export class DentalAngle3DTool extends DentalMeasurementTool {
     this.configuration.kind = 'angle';
   }
 }
+export class DentalAngle2DTool extends DentalAngle3DTool {
+  static toolName = 'DentalAngle2D';
+  constructor(props = {}) { super(props); this.configuration.planar = true; }
+}
 export class DentalTapeLineTool extends DentalMeasurementTool {
   static toolName = 'DentalTapeLine';
   constructor(props = {}) {
@@ -501,6 +535,7 @@ export const dentalMeasurementTools = [
   DentalLength2DTool,
   DentalLength3DTool,
   DentalAngle3DTool,
+  DentalAngle2DTool,
   DentalTapeLineTool,
   DentalTapeCurveTool,
   DentalCanalTool,

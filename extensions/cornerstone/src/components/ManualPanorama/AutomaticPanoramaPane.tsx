@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { recordViewerEvent } from '@ohif/core/src/constants/orbitalViewerDiagnostics';
 import { cache, Enums, eventTarget, getEnabledElement } from '@cornerstonejs/core';
-import type { BaseVolumeViewport, VolumeViewport } from '@cornerstonejs/core';
+import type { VolumeViewport } from '@cornerstonejs/core';
 import { annotation, Enums as ToolEnums, ToolGroupManager } from '@cornerstonejs/tools';
 import type { CrosshairsTool } from '@cornerstonejs/tools';
 import RasterView from './RasterView';
@@ -11,15 +11,23 @@ import { START_AUTOMATIC_PANORAMA } from './ManualPanorama';
 import { displayedMprCrosshair, nearestPanoramaPosition } from './panoramaCrosshair';
 import { panoramaNavigationTarget } from './panoramaNavigation';
 import './ManualPanorama.css';
+import { skullVolumeId } from '../../utils/lazySkull';
 
 /** Overlay the existing 3D viewport, preserving its renderer, camera and focus controls. */
-export default function AutomaticPanoramaPane({ element, sourceViewportId = 'mpr-axial' }) {
+export default function AutomaticPanoramaPane({ element, sourceViewportId = 'mpr-axial', getNativeContext = undefined }) {
   const [showPanorama, setShowPanorama] = useState(true);
+  const [skullState, setSkullState] = useState('');
   const [state, setState] = useState<PanoramaSession['state']>(null);
   const [sliceOffset, setSliceOffset] = useState(0);
   const [position, setPosition] = useState<number>();
   const [navigationEnabled, setNavigationEnabled] = useState(false);
   const sessionRef = useRef<PanoramaSession>(null);
+  useEffect(() => {
+    if (!element) return;
+    const changed = (event: CustomEvent) => setSkullState(event.detail);
+    element.addEventListener('orbital:skull-state', changed);
+    return () => element.removeEventListener('orbital:skull-state', changed);
+  }, [element]);
   useEffect(() => {
     recordViewerEvent('panorama', { value: showPanorama ? 'automatic' : 'volume' });
     // React has removed the covering panorama before requesting the first visible skull frame.
@@ -34,8 +42,9 @@ export default function AutomaticPanoramaPane({ element, sourceViewportId = 'mpr
       frame = 0;
       const enabled = getEnabledElement(element);
       const source = enabled?.renderingEngine?.getViewport(sourceViewportId) as VolumeViewport;
-      const volumeId = (enabled?.viewport as BaseVolumeViewport)?.getVolumeId?.();
-      const volume =
+      const native = getNativeContext?.();
+      const volumeId = skullVolumeId(enabled?.viewport);
+      const volume = getNativeContext ? native?.manifest || null :
         volumeId && source?.getVolumeId?.() === volumeId ? cache.getVolume(volumeId) : null;
       setNavigationEnabled(
         ToolGroupManager.getToolGroupForViewport(
@@ -50,6 +59,7 @@ export default function AutomaticPanoramaPane({ element, sourceViewportId = 'mpr
         sessionRef.current = volume ? getPanoramaSession(volume) : null;
         setState(sessionRef.current?.state || null);
         setShowPanorama(true);
+        setSkullState('');
         setPosition(undefined);
         if (sessionRef.current) {
           const session = sessionRef.current;
@@ -60,13 +70,13 @@ export default function AutomaticPanoramaPane({ element, sourceViewportId = 'mpr
         } else unsubscribe = () => {};
       }
       const session = sessionRef.current;
-      if (!session || !volume.loadStatus.loaded) return;
+      if (!session || !source || (!native && !volume.loadStatus.loaded)) return;
       if (session.state.status === 'idle') {
         // Loading-completed may arrive before every slice is cached. Once ready, camera
         // motion only updates the marker; it need not scan the list of cached slices again.
-        if (volume.imageIds.some(id => !cache.getImage(id)?.voxelManager)) return;
+        if (!native && volume.imageIds.some(id => !cache.getImage(id)?.voxelManager)) return;
         try {
-          void session.ensure(source, volume).catch(() => {});
+          void (native ? session.ensureNative(source, native.manifest, native.raster) : session.ensure(source, volume)).catch(() => {});
         } catch (error) {
           setState({ status: 'error', progress: 0, snapshot: null, error: error.message });
         }
@@ -78,7 +88,8 @@ export default function AutomaticPanoramaPane({ element, sourceViewportId = 'mpr
         );
         const sameStudy = viewports.every(
           viewport =>
-            viewport?.getVolumeId?.() === volumeId &&
+            (native ? (viewport as any)?.getSourceVolumeIdentity?.() &&
+              (viewport as any).getSourceVolumeIdentity() === (source as any).getSourceVolumeIdentity?.() : viewport?.getVolumeId?.() === volumeId) &&
             viewport.getFrameOfReferenceUID?.() === source.getFrameOfReferenceUID?.()
         );
         const toolGroup = ToolGroupManager.getToolGroupForViewport(
@@ -127,6 +138,7 @@ export default function AutomaticPanoramaPane({ element, sourceViewportId = 'mpr
       Enums.Events.IMAGE_RENDERED,
       Enums.Events.CAMERA_MODIFIED,
       Enums.Events.VOLUME_VIEWPORT_NEW_VOLUME,
+      'orbital:native-plane-state',
     ];
     const loadingEvents = [
       Enums.Events.IMAGE_VOLUME_LOADING_COMPLETED,
@@ -148,20 +160,21 @@ export default function AutomaticPanoramaPane({ element, sourceViewportId = 'mpr
       eventTarget.removeEventListener(ToolEnums.Events.CROSSHAIR_TOOL_CENTER_CHANGED, schedule);
       window.removeEventListener('orbital:dental-tool-changed', toolChanged);
     };
-  }, [element, sourceViewportId]);
+  }, [element, sourceViewportId, getNativeContext]);
   const snapshot = state?.snapshot;
   const navigate = (fraction: number, vertical: number) => {
     const enabled = getEnabledElement(element);
     const engine = enabled?.renderingEngine;
     const source = engine?.getViewport(sourceViewportId) as VolumeViewport;
-    const volumeId = (enabled?.viewport as BaseVolumeViewport)?.getVolumeId?.();
-    const volume = volumeId && cache.getVolume(volumeId);
+    const volumeId = skullVolumeId(enabled?.viewport);
+    const native = getNativeContext?.();
+    const volume = getNativeContext ? native?.manifest : volumeId && cache.getVolume(volumeId);
     const current = sessionRef.current;
     const group = engine && ToolGroupManager.getToolGroupForViewport(sourceViewportId, engine.id);
     if (
       !snapshot ||
       current?.state.snapshot !== snapshot ||
-      !volume?.loadStatus.loaded ||
+      (!native && !volume?.loadStatus.loaded) || !volume ||
       getPanoramaSession(volume) !== current ||
       group?.getActivePrimaryMouseButtonTool() !== 'Crosshairs'
     )
@@ -173,13 +186,15 @@ export default function AutomaticPanoramaPane({ element, sourceViewportId = 'mpr
       !source ||
       !viewports.every(
         viewport =>
-          viewport?.getVolumeId?.() === volumeId &&
+          (native ? (viewport as any)?.getSourceVolumeIdentity?.() &&
+            (viewport as any).getSourceVolumeIdentity() === (source as any).getSourceVolumeIdentity?.() : viewport?.getVolumeId?.() === volumeId) &&
           viewport.getFrameOfReferenceUID?.() === source.getFrameOfReferenceUID?.()
       )
     )
       return;
     const tool = group.getToolInstance('Crosshairs') as CrosshairsTool;
-    const target = panoramaNavigationTarget(snapshot, fraction, vertical, source.getImageData());
+    const target = panoramaNavigationTarget(snapshot, fraction, vertical,
+      native ? (source as any).getNavigationBounds() : source.getImageData());
     if (target && tool) {
       tool.setToolCenter(target);
       // Render our own selection immediately, including while the GPU is still
@@ -193,6 +208,11 @@ export default function AutomaticPanoramaPane({ element, sourceViewportId = 'mpr
   const toggleTitle = showPanorama ? 'Показать череп' : 'Показать автопанораму';
   return (
     <>
+      {!showPanorama && ['waiting', 'error'].includes(skullState) && (
+        <div className="automatic-panorama-message" role="status" style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
+          {skullState === 'error' ? 'Не удалось подготовить череп. Можно продолжить работу со срезами и панорамой.' : 'Подготавливаем череп…'}
+        </div>
+      )}
       {showPanorama && (
         <div
           className="automatic-panorama-pane"
@@ -221,6 +241,7 @@ export default function AutomaticPanoramaPane({ element, sourceViewportId = 'mpr
                     element={element}
                     sourceViewportId={sourceViewportId}
                     snapshot={snapshot}
+                    getNativeContext={getNativeContext}
                   />
                 }
                 orientation={
@@ -239,7 +260,7 @@ export default function AutomaticPanoramaPane({ element, sourceViewportId = 'mpr
                 role={state?.status === 'error' ? 'alert' : 'status'}
               >
                 {state?.status === 'error'
-                  ? `${state.error} Откройте редактор или переключитесь на череп.`
+                  ? `${state.error} ${getNativeContext ? 'Откройте редактор дуги.' : 'Откройте редактор или переключитесь на череп.'}`
                   : state?.status === 'working'
                     ? `Строим автопанораму… ${state.progress}%`
                     : 'Автопанорама появится после загрузки снимка…'}
@@ -253,7 +274,7 @@ export default function AutomaticPanoramaPane({ element, sourceViewportId = 'mpr
           )}
         </div>
       )}
-      <button
+      {!getNativeContext && <button
         className="mpr-focus-button mpr-panorama-toggle"
         title={toggleTitle}
         aria-label={toggleTitle}
@@ -303,7 +324,7 @@ export default function AutomaticPanoramaPane({ element, sourceViewportId = 'mpr
             </>
           )}
         </svg>
-      </button>
+      </button>}
       <button
         className="mpr-focus-button mpr-panorama-edit"
         title="Открыть редактор автопанорамы"

@@ -9,6 +9,8 @@ import { setEnabledElement } from '../state';
 
 import './OHIFCornerstoneViewport.css';
 import CornerstoneOverlays from './Overlays/CornerstoneOverlays';
+import DesktopNativePlaneOverlay from './Overlays/DesktopNativePlaneOverlay';
+import { isDesktopNativePlanes, suppressDesktopNativeCamera, getDesktopNativeDentalRaster } from '../utils/desktopNativePlanes';
 import VolumeSliceIndicator from './Overlays/VolumeSliceIndicator';
 import ManualPanorama from '../components/ManualPanorama/ManualPanorama';
 import AutomaticPanoramaPane from '../components/ManualPanorama/AutomaticPanoramaPane';
@@ -66,6 +68,7 @@ const OHIFCornerstoneViewport = React.memo(
       isHangingProtocolLayout,
     } = props;
     const viewportId = viewportOptions.viewportId;
+    const nativePlanes = isDesktopNativePlanes();
 
     if (!viewportId) {
       throw new Error('Viewport ID is required');
@@ -204,6 +207,13 @@ const OHIFCornerstoneViewport = React.memo(
 
     // disable the element upon unmounting
     useEffect(() => {
+      const element = elementRef.current;
+      const suppressReset = event => event.stopImmediatePropagation();
+      const suppressCamera = event => { if (suppressDesktopNativeCamera(viewportId)) event.stopImmediatePropagation(); };
+      if (nativePlanes) {
+        element.addEventListener(Enums.Events.CAMERA_RESET, suppressReset, true);
+        element.addEventListener(Enums.Events.CAMERA_MODIFIED, suppressCamera, true);
+      }
       cornerstoneViewportService.enableViewport(viewportId, elementRef.current);
 
       eventTarget.addEventListener(Enums.Events.ELEMENT_ENABLED, elementEnabledHandler);
@@ -211,6 +221,10 @@ const OHIFCornerstoneViewport = React.memo(
       setImageScrollBarHeight();
 
       return () => {
+        if (nativePlanes) {
+          element.removeEventListener(Enums.Events.CAMERA_RESET, suppressReset, true);
+          element.removeEventListener(Enums.Events.CAMERA_MODIFIED, suppressCamera, true);
+        }
         const viewportInfo = cornerstoneViewportService.getViewportInfo(viewportId);
 
         if (!viewportInfo) {
@@ -330,24 +344,27 @@ const OHIFCornerstoneViewport = React.memo(
               }
             }}
           ></div>
-          <CornerstoneOverlays
+          {nativePlanes ? <DesktopNativePlaneOverlay viewportId={viewportId} element={enabledVPElement}
+            scrollbarHeight={scrollbarHeight} servicesManager={servicesManager} /> : <CornerstoneOverlays
             viewportId={viewportId}
             toolBarService={toolbarService}
             element={elementRef.current}
             scrollbarHeight={scrollbarHeight}
             servicesManager={servicesManager}
-          />
+          />}
           <VolumeSliceIndicator
             element={elementRef.current}
             sourceViewportId={viewportOptions.customViewportProps?.sliceIndicatorSource}
           />
           {(viewportId === 'mpr-axial' || viewportOptions.customViewportProps?.manualPanorama) && (
-            <ManualPanorama element={elementRef.current} getElement={() => elementRef.current} externalLauncher viewportGridService={viewportGridService} />
+            <ManualPanorama element={elementRef.current} getElement={() => elementRef.current} externalLauncher viewportGridService={viewportGridService}
+              getNativeContext={nativePlanes ? getDesktopNativeDentalRaster : undefined} />
           )}
           <MprFocusButton viewportId={viewportId} viewportGridService={viewportGridService} />
           <MprZoomButtons viewportId={viewportId} element={enabledVPElement} viewportGridService={viewportGridService} />
-          {MPR_VIEWPORT_IDS.includes(viewportId) && <ImplantEditor element={enabledVPElement} />}
-          {viewportId === 'mpr-3d' && <AutomaticPanoramaPane element={enabledVPElement} />}
+          {!nativePlanes && MPR_VIEWPORT_IDS.includes(viewportId) && <ImplantEditor element={enabledVPElement} />}
+          {viewportId === 'mpr-3d' && <AutomaticPanoramaPane element={enabledVPElement}
+            getNativeContext={nativePlanes ? getDesktopNativeDentalRaster : undefined} />}
           <CinePlayer
             enabledVPElement={enabledVPElement}
             viewportId={viewportId}

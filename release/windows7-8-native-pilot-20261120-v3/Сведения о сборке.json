@@ -1,0 +1,12 @@
+{
+  "pass": true,
+  "version": "0.1.8-native.3",
+  "platform": "Windows 7–8 x64",
+  "sha256": "e1cb275d3d18789097de36e3cc2f35ccc8c247dc5ea87dd3cc5902615511efb4",
+  "packagedExeTest": true,
+  "nativeDecodeCancelRetryTest": true,
+  "sourceResolutionUnchanged": true,
+  "oldWindowsHardwareTestPending": true,
+  "decoder": "OpenJPEG 2.5.4",
+  "sharedUnpackRuntime": true
+}

@@ -1,0 +1,27 @@
+{
+  "name": "@orbital/web-canvas-mpr-pilot",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 5179",
+    "build": "vite build",
+    "preview": "vite preview --host 127.0.0.1 --port 5179"
+  },
+  "dependencies": {
+    "@cornerstonejs/core": "4.15.6",
+    "@cornerstonejs/dicom-image-loader": "4.15.6",
+    "dcmjs": "^0.43.1",
+    "dicom-parser": "1.8.21",
+    "gl-matrix": "^3.4.3",
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "devDependencies": {
+    "@types/react": "^18.3.12",
+    "@types/react-dom": "^18.3.1",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "^5.6.3",
+    "vite": "^5.4.11"
+  }
+}

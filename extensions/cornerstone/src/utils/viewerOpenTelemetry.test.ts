@@ -1,13 +1,23 @@
 import { ViewerOpenTracker } from '@ohif/core/src/constants/orbitalOpenTelemetry';
 import { installViewerOpenTelemetry } from './viewerOpenTelemetry';
 import { getViewerOpenTracker } from '@ohif/core/src/constants/orbitalOpenTelemetry';
+import { setViewerDiagnostics, ViewerDiagnostics } from '@ohif/core/src/constants/orbitalViewerDiagnostics';
 
 jest.mock('@ohif/core/src/constants/orbitalOpenTelemetry', () => ({
   ...jest.requireActual('@ohif/core/src/constants/orbitalOpenTelemetry'), getViewerOpenTracker: jest.fn(),
 }));
-jest.mock('@cornerstonejs/core', () => ({ cache: { getVolume: () => ({ vtkOpenGLTexture: { get: () => ({ context: { isContextLost: () => false } }) } }) } }));
+jest.mock('@cornerstonejs/core', () => ({ cache: { getVolume: id => { if (!id) throw Error('volumeId required'); return { vtkOpenGLTexture: { get: () => ({ context: { isContextLost: () => false } }) } }; } } }));
 
 const ids = ['mpr-coronal', 'mpr-sagittal', 'mpr-axial'];
+it('does not interrupt native stack-plane drawing or invent full-volume readiness', () => {
+  const tracker = new ViewerOpenTracker(() => 0);
+  (getViewerOpenTracker as jest.Mock).mockReturnValue(tracker);
+  const engine = { renderViewportUsingCustomOrVtkPipeline: () => ({ element: {} }) };
+  installViewerOpenTelemetry(engine);
+  expect(() => engine.renderViewportUsingCustomOrVtkPipeline({ id: 'mpr-axial', canvas: { width: 100, height: 100 } })).not.toThrow();
+  expect(tracker.state.readyMs).toBeNull();
+  (getViewerOpenTracker as jest.Mock).mockReturnValue(null);
+});
 it('requires all loaded frames plus a fresh confirmed draw in each plane; completion alone is not success', () => {
   let time = 0; const tracker = new ViewerOpenTracker(() => time);
   tracker.progress(1, 3, 0); time = 100;
@@ -36,6 +46,21 @@ it('records early failures and closing an unfinished tab without inventing succe
   tracker.close(); expect(tracker.state.status).toBe('interrupted');
   tracker.frame(ids[0]); expect(tracker.state.firstSliceMs).toBeNull();
   tracker.fail('webgl2-unavailable'); expect(tracker.state.errorCode).toBe('webgl2-unavailable');
+});
+
+it('includes the HTTP status of a declined CRM launch in the existing diagnostic event', () => {
+  const diagnostics = new ViewerDiagnostics(() => 0);
+  setViewerDiagnostics(diagnostics);
+  try {
+    const tracker = new ViewerOpenTracker(() => 0);
+    tracker.fail('access-or-index-error', 410);
+    expect(tracker.state.errorCode).toBe('access-or-index-error');
+    expect(diagnostics.snapshot().events).toContainEqual({
+      atMs: 0, type: 'error', value: 'access-or-index-error', code: 410,
+    });
+  } finally {
+    setViewerDiagnostics(null);
+  }
 });
 
 it('allows confirmed recovery of missing slices but never clears a lost GPU context through progress events', () => {

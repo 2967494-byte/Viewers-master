@@ -1,0 +1,16 @@
+.web-cpu-actions { position:absolute; bottom:8px; right:12px; display:flex; gap:6px; z-index:24; }
+.web-cpu-actions button,.web-cpu-skull button,.web-cpu-skull select { background:#202630; color:#dbe0e8; border:1px solid #505266; border-radius:5px; padding:5px 8px; cursor:pointer; font:12px Arial; }
+.web-cpu-actions button:disabled { opacity:.4; cursor:default; }
+.web-cpu-skull { position:absolute; inset:0; z-index:22; background:#000; display:flex; flex-direction:column; padding-bottom:38px; }
+.web-cpu-skull-toolbar { display:flex; gap:7px; padding:6px; align-items:center; flex-wrap:wrap; background:#151a21; color:#dbe0e8; font:12px Arial; }
+.web-cpu-skull-toolbar label { display:flex; align-items:center; gap:4px; }
+.web-cpu-skull-toolbar input { width:90px; }
+.web-cpu-skull-canvas { flex:1; min-height:0; overflow:hidden; }
+.web-cpu-skull p { color:#b4beca; margin:3px 8px; font:11px Arial; }
+.web-cpu-loading { position:fixed; inset:0; z-index:2000; background:#10131af2; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:20px; color:#dbe0e8; }
+.web-cpu-loading.web-cpu-loading-compact { inset:auto; top:10px; left:50%; transform:translateX(-50%); padding:6px 14px; border-radius:8px; border:1px solid #49505a; background:#151a21e6; flex-direction:row; gap:10px; font-size:12px; pointer-events:none; box-shadow:0 4px 16px #0008; }
+.web-cpu-loading.web-cpu-loading-compact progress { width:160px; }
+.web-cpu-loading progress { width:min(480px,70vw); accent-color:#a855f7; }
+.web-cpu-loading small { color:#9ba6b8; }
+
+.web-cpu-isolation-banner{position:fixed;top:78px;left:50%;transform:translateX(-50%);z-index:1200;background:#36294b;color:#fff;padding:7px 12px;border:1px solid #8959b5;border-radius:6px;font-size:12px;pointer-events:none;max-width:80vw;}

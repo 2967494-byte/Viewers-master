@@ -4,6 +4,8 @@ import { cache as cs3DCache, Enums, volumeLoader } from '@cornerstonejs/core';
 import getCornerstoneViewportType from '../../utils/getCornerstoneViewportType';
 import { StackViewportData, VolumeViewportData } from '../../types/CornerstoneCacheService';
 import { VOLUME_LOADER_SCHEME } from '../../constants';
+import { getDesktopPreparedVolume } from '../../utils/desktopPreparedVolume';
+import { getDesktopNativeViewportData, isDesktopNativePlanes } from '../../utils/desktopNativePlanes';
 
 class CornerstoneCacheService {
   static REGISTRATION = {
@@ -36,6 +38,13 @@ class CornerstoneCacheService {
     dataSource: unknown,
     initialImageIndex?: number
   ): Promise<StackViewportData | VolumeViewportData> {
+    if (isDesktopNativePlanes()) {
+      if (displaySets.length !== 1) throw new Error('Экспериментальный расчёт срезов поддерживает одну серию');
+      const nativeData = await getDesktopNativeViewportData({ viewportId: viewportOptions.viewportId,
+        displaySet: displaySets[0], imageIds: this._getCornerstoneStackImageIds(displaySets[0], dataSource) });
+      if (nativeData) return nativeData;
+      throw new Error('Это окно ещё не подключено к расчёту срезов');
+    }
     const viewportType = viewportOptions.viewportType as string;
 
     const cs3DViewportType = getCornerstoneViewportType(viewportType, displaySets);
@@ -279,9 +288,12 @@ class CornerstoneCacheService {
       if (!isParametricMap && !isSegOrRtstruct && (!volumeImageIds || !volume)) {
         volumeImageIds = this._getCornerstoneVolumeImageIds(displaySet, dataSource);
 
-        volume = await volumeLoader.createAndCacheVolume(volumeId, {
-          imageIds: volumeImageIds,
-        });
+        volume = await getDesktopPreparedVolume({ volumeId, imageIds: volumeImageIds, displaySet });
+        if (!volume) {
+          volume = await volumeLoader.createAndCacheVolume(volumeId, {
+            imageIds: volumeImageIds,
+          });
+        }
 
         this.volumeImageIds.set(displaySet.displaySetInstanceUID, volumeImageIds);
 

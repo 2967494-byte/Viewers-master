@@ -13,6 +13,7 @@ import S3ProgressModal from '../../components/S3ProgressModal/S3ProgressModal';
 import { s3FileService } from '../../utils/S3FileService';
 import { useS3Loader } from '../../utils/useS3Loader';
 import { setPatientReturnUrl } from '@ohif/core/src/constants/orbitalPatientReturn';
+import { isLocalPreparedStudy } from '../../utils/localPreparedStudy';
 
 const getLoadButton = (onDrop, text, isDir) => {
   return (
@@ -60,7 +61,17 @@ function Local({ modePath }: LocalProps) {
   const { show, hide } = useModal();
   const dropzoneRef = useRef();
   const [dropInitiated, setDropInitiated] = useState(false);
+  const [nativeError, setNativeError] = useState<string | null>(null);
   const appConfig = (window as any).config || {};
+  const nativeFolder = isLocalPreparedStudy(appConfig, location.hostname) &&
+    typeof (window as any).orbitalNativeStudy?.openFolder === 'function';
+  const openNativeFolder = async () => {
+    setNativeError(null);
+    setDropInitiated(true);
+    try { await (window as any).orbitalNativeStudy.openFolder(); }
+    catch (error) { setNativeError(String(error.message || error)); }
+    finally { setDropInitiated(false); }
+  };
   // Only hideCloudStorage gates the button (standaloneMode may still enable S3 speed tests).
   const hideCloudStorage = Boolean(appConfig.hideCloudStorage);
 
@@ -88,6 +99,7 @@ function Local({ modePath }: LocalProps) {
   );
 
   const onDrop = async acceptedFiles => {
+    if (nativeFolder) { await openNativeFolder(); return; }
     setPatientReturnUrl(null);
     const studies = await filesToStudies(acceptedFiles, dataSource);
 
@@ -191,8 +203,7 @@ function Local({ modePath }: LocalProps) {
                       Orbital3D Viewer
                     </Typography>
                     <p className="text-gray-600 text-lg font-medium">
-                      Перетащите DICOM файлы сюда <br />
-                      для локальной загрузки
+                      {nativeFolder ? 'Выберите папку DICOM для открытия исследования' : <>Перетащите DICOM файлы сюда <br />для локальной загрузки</>}
                     </p>
                     <p className="text-gray-400 text-xs uppercase tracking-widest font-bold">
                       или выберите источник ниже
@@ -202,9 +213,12 @@ function Local({ modePath }: LocalProps) {
               </div>
               {!dropInitiated && (
                 <div className="flex justify-center flex-wrap gap-4 pt-8">
-                  {getLoadButton(onDrop, 'Локальные файлы', false)}
-                  {getLoadButton(onDrop, 'Локальная папка', true)}
-                  {!hideCloudStorage && (
+                  {nativeFolder ? <Button data-testid="native-open-folder" onClick={openNativeFolder}
+                    className="min-w-32 bg-purple-600 hover:bg-purple-700 text-white">Локальная папка</Button> : <>
+                    {getLoadButton(onDrop, 'Локальные файлы', false)}
+                    {getLoadButton(onDrop, 'Локальная папка', true)}
+                  </>}
+                  {!nativeFolder && !hideCloudStorage && (
                     <Button
                       variant="default"
                       className="min-w-32 bg-blue-600 hover:bg-blue-700 text-white border-none shadow-md shadow-blue-500/20 active:scale-95 transition-all"
@@ -215,9 +229,9 @@ function Local({ modePath }: LocalProps) {
                   )}
                 </div>
               )}
-              {s3Error && !dropInitiated && (
+              {(s3Error || nativeError) && !dropInitiated && (
                 <p className="text-center text-sm text-red-500 mt-4 px-4 break-words">
-                  {s3Error}
+                  {nativeError || s3Error}
                 </p>
               )}
               {!dropInitiated && (

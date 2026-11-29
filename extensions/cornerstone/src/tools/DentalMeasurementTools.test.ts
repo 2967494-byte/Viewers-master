@@ -3,9 +3,11 @@ import {
   DentalLength2DTool,
   DentalLength3DTool,
   DentalAngle3DTool,
+  DentalAngle2DTool,
   DentalTapeCurveTool,
   DentalCanalTool,
   hasDentalDraft,
+  clearNativeDentalAnnotations,
 } from './DentalMeasurementTools';
 
 jest.mock('@cornerstonejs/tools', () => {
@@ -172,5 +174,48 @@ describe('Dental ruler persistence and spatial drawing', () => {
     click(tools[1], [1, 2, 3]);
     tools[1].renderAnnotation({ viewport: { ...viewport, getVolumeId: () => 'different' } }, {});
     expect(drawing.drawHandles).not.toHaveBeenCalled();
+  });
+  it('retains native ruler coordinates and millimetres across replacement images, scrolling, zoom and oblique planes', () => {
+    delete viewport.getVolumeId;
+    viewport.getSourceVolumeIdentity = () => 'series:version:frame';
+    viewport.isSourcePlaneReady = () => true;
+    click(tools[0], [0, 0, 0]);click(tools[0], [3, 4, 0]);
+    const item=annotation.state.getAllAnnotations()[0];
+    expect(item.metadata.dentalSourceIdentity).toBe('series:version:frame');
+    viewport.getCurrentImageId=()=> 'replacement-image';
+    camera.focalPoint=[0,0,8];viewport.worldToCanvas=p=>p.slice(0,2).map(x=>x*4+70);
+    tools[0].renderAnnotation({viewport},{});
+    expect(item.data.cachedStats.dental.value).toBe(5);
+    expect(item.data.handles.points).toEqual([[0,0,0],[3,4,0]]);
+    camera.viewPlaneNormal=[1,0,0];
+    expect(tools[0].filterInteractableAnnotationsForElement(element,[item])).toHaveLength(0);
+    camera.viewPlaneNormal=[0,0,1];camera.focalPoint=[0,0,0];
+    expect(tools[0].filterInteractableAnnotationsForElement(element,[item])).toEqual([item]);
+    tools[0].renderAnnotation({viewport},{});expect(item.data.cachedStats.dental.value).toBe(5);
+    expect(tools[0].filterInteractableAnnotationsForElement(Object.assign(document.createElement('div'),{testViewport:{...viewport,getSourceVolumeIdentity:()=> 'series:other:frame'}}),[item])).toHaveLength(0);
+  });
+  it('blocks native creation and handle editing while the displayed source plane is pending', () => {
+    delete viewport.getVolumeId;viewport.getSourceVolumeIdentity=()=> 'native';viewport.isSourcePlaneReady=()=>false;
+    click(tools[0],[1,2,3]);expect(annotation.state.getAllAnnotations()).toHaveLength(0);
+    viewport.isSourcePlaneReady=()=>true;click(tools[0],[1,2,3]);
+    viewport.isSourcePlaneReady=()=>false;click(tools[0],[5,2,3]);
+    expect(annotation.state.getAllAnnotations()[0].data.handles.points).toHaveLength(1);
+    expect(tools[0].preMouseDownCallback({detail:{event:{buttons:1},element,currentPoints:{canvas:[1,2],world:[1,2,3]}}})).toBe(false);
+  });
+  it('measures a planar native angle and removes only the closing source, including incomplete drafts', () => {
+    delete viewport.getVolumeId;viewport.getSourceVolumeIdentity=()=> 'native';viewport.isSourcePlaneReady=()=>true;
+    const angle=new DentalAngle2DTool();
+    click(angle,[1,0,0]);click(angle,[0,0,0]);click(angle,[0,1,0]);angle.renderAnnotation({viewport},{});
+    expect(annotation.state.getAllAnnotations()[0].data.cachedStats.dental.value).toBe(90);
+    const nativeItem=annotation.state.getAllAnnotations()[0];
+    click(tools[0],[1,2,3]);expect(hasDentalDraft()).toBe(true);
+    const gpuElement=Object.assign(document.createElement('div'),{testViewport:{...viewport,getSourceVolumeIdentity:undefined,getVolumeId:()=> 'gpu'}});
+    click(tools[1],[0,0,0],gpuElement);click(tools[1],[1,0,0],gpuElement);
+    document.dispatchEvent(new CustomEvent('orbital:native-source-closed',{detail:{identity:'native'}}));
+    expect(annotation.state.getAllAnnotations()).toHaveLength(1);
+    expect(hasDentalDraft()).toBe(false);
+    expect(annotation.state.getAllAnnotations()[0].metadata.dentalVolumeId).toBe('gpu');
+    expect(annotation.state.getAllAnnotations()).not.toContain(nativeItem);
+    clearNativeDentalAnnotations('unrelated');expect(annotation.state.getAllAnnotations()).toHaveLength(1);
   });
 });

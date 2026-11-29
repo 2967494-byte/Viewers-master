@@ -10,6 +10,7 @@ import S3ProgressModal from '../components/S3ProgressModal/S3ProgressModal';
 import { imageLoader } from '@cornerstonejs/core';
 import { prepareS3Instances } from './s3MetadataIndex';
 import { loadCompressedStudy } from './s3CompressedStudy';
+import { isLocalPreparedStudy, loadLocalPreparedStudy } from './localPreparedStudy';
 import { getViewerOpenTracker } from '@ohif/core/src/constants/orbitalOpenTelemetry';
 import { recordViewerEvent } from '@ohif/core/src/constants/orbitalViewerDiagnostics';
 import { setPatientReturnUrl } from '@ohif/core/src/constants/orbitalPatientReturn';
@@ -35,7 +36,14 @@ export const useS3Loader = (modePath: string = 'segmentation/dicomlocal') => {
   }, []);
 
   const loadFromS3 = useCallback(
-    async (prefix: string, options?: { sourceVersion?: string | number; patientReturnUrl?: string | null }) => {
+    async (prefix: string, options?: {
+      sourceVersion?: string | number;
+      patientReturnUrl?: string | null;
+      replaceHistoryEntry?: boolean;
+      signal?: AbortSignal;
+    }) => {
+      const signal = options?.signal;
+      if (signal?.aborted) return;
       setPatientReturnUrl(options?.patientReturnUrl || null);
       setLoading(true);
       setError(null);
@@ -47,6 +55,7 @@ export const useS3Loader = (modePath: string = 'segmentation/dicomlocal') => {
         const normalized = s3FileService.normalizePrefix(prefix);
 
         const handleComplete = (uids?: string[]) => {
+          if (signal?.aborted) return;
           try {
             const studies =
               uids && uids.length > 0
@@ -64,7 +73,9 @@ export const useS3Loader = (modePath: string = 'segmentation/dicomlocal') => {
             const query = new URLSearchParams();
             query.append('StudyInstanceUIDs', studyUID);
             setLoading(false);
-            navigate(`/${modePath}?${decodeURIComponent(query.toString())}`);
+            navigate(`/${modePath}?${decodeURIComponent(query.toString())}`, {
+              replace: options?.replaceHistoryEntry,
+            });
           } catch (err: any) {
             fail(err?.message || 'Ошибка перехода к исследованию');
           }
@@ -74,6 +85,7 @@ export const useS3Loader = (modePath: string = 'segmentation/dicomlocal') => {
         const compressedOnly = (window as any).config?.s3?.compressedOnly !== false;
         setInitProgress(compressedOnly ? 'Проверка готовности сжатой серии…' : 'Проверка ohif_metadata.json…', 20);
         const reportProgress = status => {
+          if (signal?.aborted) return;
           if (status.phase === 'download') {
             const mb = (status.loadedBytes / (1024 * 1024)).toFixed(1);
             const total = status.totalBytes ? ` / ${(status.totalBytes / (1024 * 1024)).toFixed(1)} МБ` : ' МБ';
@@ -81,9 +93,13 @@ export const useS3Loader = (modePath: string = 'segmentation/dicomlocal') => {
               ? 20 + status.loadedBytes / status.totalBytes * 35 : 30);
           } else setInitProgress(`Поиск индекса: проверено ${status.completedCandidates} из ${status.totalCandidates}`, 20);
         };
-        const metadataIndex = compressedOnly
+        const localPrepared = isLocalPreparedStudy((window as any).config, window.location.hostname);
+        const metadataIndex = localPrepared
+          ? await loadLocalPreparedStudy(normalized, key => s3FileService.getJsonObject(key, reportProgress))
+          : compressedOnly
           ? await loadCompressedStudy(normalized, (key, progress) => s3FileService.getJsonObject(key, progress), reportProgress, options?.sourceVersion)
           : await s3FileService.getMetadataIndex(normalized, reportProgress);
+        if (signal?.aborted) return;
 
         if (metadataIndex) {
           console.log(
@@ -104,6 +120,7 @@ export const useS3Loader = (modePath: string = 'segmentation/dicomlocal') => {
             if (i && i % 200 === 0) {
               setInitProgress(`Индекс найден: подготовлено ${i} / ${instances.length} срезов`, 60 + i / instances.length * 30);
               await new Promise(resolve => setTimeout(resolve, 0));
+              if (signal?.aborted) return;
             }
           }
           console.info('[orbital-s3] metadata prepared', { instances: instances.length,
@@ -143,6 +160,7 @@ export const useS3Loader = (modePath: string = 'segmentation/dicomlocal') => {
         if (compressedOnly) throw new Error('Сжатая серия ещё не подготовлена');
         setInitProgress('Индекс не найден — список объектов S3…', 30);
         const allKeys = await s3FileService.listAllObjects(normalized);
+        if (signal?.aborted) return;
         setInitProgress(`Найдено ${allKeys.length} объектов…`, 50);
 
         const fileKeys = allKeys
@@ -171,11 +189,11 @@ export const useS3Loader = (modePath: string = 'segmentation/dicomlocal') => {
             fileKeys,
             hide,
             onComplete: (uids: string[]) => handleComplete(uids),
-            onError: (message: string) => fail(message),
+            onError: (message: string) => { if (!signal?.aborted) fail(message); },
           },
         });
       } catch (err: any) {
-        fail(err?.message || 'Ошибка при загрузке');
+        if (!signal?.aborted) fail(err?.message || 'Ошибка при загрузке');
       }
     },
     [navigate, show, hide, modePath, fail]

@@ -1,0 +1,11 @@
+const path=require('node:path'),repo=path.resolve(__dirname,'..');
+const variant=process.argv[2];if(!['baseline','optimized'].includes(variant))throw Error('Expected baseline or optimized');
+process.env.NODE_ENV='production';process.env.PUBLIC_URL='/3dviewer/';process.env.APP_CONFIG='config/standalone.js';process.chdir(path.join(repo,'platform/app'));
+const webpack=require(path.join(repo,'node_modules/webpack')),CopyPlugin=require(path.join(repo,'node_modules/copy-webpack-plugin'));
+const config=require(path.join(repo,'platform/app/.webpack/webpack.pwa.js'))({}, {mode:'production'});
+const original=path.join(repo,'platform/app/dist'),output=process.env.ORBITAL_WEB_BUILD_DIR || path.join(repo,'tmp/web-source-memory-20261120',variant);
+config.output.path=output;config.devtool=false;config.optimization={...config.optimization,minimize:false};
+config.plugins=config.plugins.map(plugin=>plugin.constructor.name!=='CopyPlugin'?plugin:new CopyPlugin({patterns:plugin.patterns.map(p=>typeof p.to==='string'&&path.resolve(p.to).startsWith(original)?{...p,to:path.join(output,path.relative(original,path.resolve(p.to)))}:p)}));
+if(variant==='baseline')config.module.rules.unshift({test:/decodedVolumeSource\.ts$/,enforce:'pre',use:[{loader:path.join(__dirname,'web-memory-baseline-loader.cjs')}]});
+if(process.env.ORBITAL_WEB_DECODE_CONTROL==='1')config.module.rules.unshift({test:/(orbitalDecodeBudget|orbitalS3ImageLoader)\.ts$/,enforce:'pre',use:[{loader:path.join(__dirname,'web-decode-control-loader.cjs')}]});
+webpack(config,(error,stats)=>{if(error||stats.hasErrors()){console.error(error||stats.toString({all:false,errors:true}));process.exitCode=1;}else console.log(stats.toString({all:false,hash:true,timings:true,errors:true,warnings:true}));});

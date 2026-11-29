@@ -1,3 +1,4 @@
+import { resetDesktopNativePlanes } from './utils/desktopNativePlanes';
 import {
   getEnabledElement,
   StackViewport,
@@ -1253,6 +1254,7 @@ function commandsModule({
       viewport.render();
     },
     resetViewport: () => {
+      if (resetDesktopNativePlanes()) return;
       const enabledElement = _getActiveViewportEnabledElement();
 
       if (!enabledElement) {

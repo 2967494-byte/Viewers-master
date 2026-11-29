@@ -1,0 +1,5 @@
+.native-plane-mode .orbital-load-boundary:not(.is-cpu) { display: none; }
+.desktop-native-status { position: absolute; right: 34px; bottom: 8px; color: #a7b4c2; font-size: 11px; pointer-events: none; }
+.desktop-native-placeholder, .desktop-native-error { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 24px; text-align: center; background: #05080d; color: #a7b4c2; z-index: 3; }
+.desktop-native-placeholder strong { color: #c5cdd7; }
+.desktop-native-warning { position: absolute; left: 12px; right: 34px; bottom: 28px; padding: 8px 12px; background: #292117ed; border: 1px solid #b78b42; border-radius: 5px; color: #f0d59d; font-size: 12px; pointer-events: none; }

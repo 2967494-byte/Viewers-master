@@ -2,6 +2,7 @@ import React from 'react';
 import { act, render } from '@testing-library/react';
 import { cache, eventTarget, EVENTS } from '@cornerstonejs/core';
 import { useSystem } from '@ohif/core';
+import { CpuPreparationDiagnostics } from '@ohif/core/src/constants/orbitalCpuPreparation';
 import LoadingProgressBar from './LoadingProgressBar';
 
 jest.mock('@cornerstonejs/core', () => ({
@@ -13,7 +14,7 @@ jest.mock('@cornerstonejs/core', () => ({
 jest.mock('@ohif/core', () => ({ useSystem: jest.fn() }));
 
 describe('Loading along the viewport boundary', () => {
-  beforeEach(() => jest.clearAllMocks());
+  beforeEach(() => jest.resetAllMocks());
   const setup = () => {
     let sets = [
       {
@@ -56,6 +57,7 @@ describe('Loading along the viewport boundary', () => {
     loaded('1');
     loaded('1');
     expect(view.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('50');
+    expect(view.container.querySelector('.is-cpu')).toBeNull();
     expect(view.container.querySelector('.orbital-load-front').getAttribute('style')).toContain(
       '50%'
     );
@@ -113,5 +115,61 @@ describe('Loading along the viewport boundary', () => {
     loaded('1');
     expect(view.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('100');
     expect(view.getByRole('progressbar').getAttribute('aria-valuetext')).toContain('1 из 1');
+  });
+  it('counts prepared source frames only when their local pixels exist', () => {
+    setup();
+    const view = render(React.createElement(LoadingProgressBar));
+    (cache.getVolume as jest.Mock).mockReturnValue({
+      imageIds: ['local-1', 'local-2'], referencedImageIds: ['1', '2'],
+      additionalDetails: { desktopPreparedVolume: true },
+    });
+    (cache.getImage as jest.Mock).mockImplementation(id => id === 'local-1' ? {} : undefined);
+    act(() => eventTarget.dispatchEvent(new CustomEvent(EVENTS.IMAGE_VOLUME_LOADING_COMPLETED, { detail: { volumeId: 'prepared' } })));
+    expect(view.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('50');
+    (cache.getImage as jest.Mock).mockImplementation(id => id.startsWith('local-') ? {} : undefined);
+    act(() => eventTarget.dispatchEvent(new CustomEvent(EVENTS.IMAGE_VOLUME_LOADING_COMPLETED, { detail: { volumeId: 'prepared' } })));
+    expect(view.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('100');
+  });
+  it('does not count derived labelmap pixels as loaded source frames', () => {
+    setup();
+    const view = render(React.createElement(LoadingProgressBar));
+    (cache.getVolume as jest.Mock).mockReturnValue({ imageIds: ['label-1', 'label-2'], referencedImageIds: ['1', '2'] });
+    (cache.getImage as jest.Mock).mockReturnValue({});
+    act(() => eventTarget.dispatchEvent(new CustomEvent(EVENTS.IMAGE_VOLUME_LOADING_COMPLETED, { detail: { volumeId: 'labelmap' } })));
+    expect(view.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('0');
+  });
+  it('tracks CPU preparation progress through ready and hides on close', () => {
+    const service = setup();
+    const d = new CpuPreparationDiagnostics();
+    try {
+      d.setup(10, 1536, 2);
+      const view = render(React.createElement(LoadingProgressBar));
+      expect(view.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('0');
+      act(() => {
+        d.completed(1, 100);
+        window.dispatchEvent(new CustomEvent('orbital:cpu-preparation', { detail: d.ui() }));
+      });
+      expect(view.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('10');
+      expect(view.getByRole('progressbar').getAttribute('aria-valuetext')).toContain('1 из 10');
+      expect(view.container.querySelector('.is-cpu')).toBeTruthy();
+      // Cornerstone metadata refreshes with uncached images must not overwrite active CPU progress.
+      act(() =>
+        service.replace([
+          { displaySetInstanceUID: 'a', numImageFrames: 10, images: [{ imageId: 'x' }] },
+        ])
+      );
+      expect(view.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('10');
+      act(() => {
+        d.ready();
+      });
+      expect(view.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('100');
+      expect(view.container.querySelector('.is-done')).toBeTruthy();
+      act(() => {
+        d.close();
+      });
+      expect(view.queryByRole('progressbar')).toBeNull();
+    } finally {
+      d.close();
+    }
   });
 });

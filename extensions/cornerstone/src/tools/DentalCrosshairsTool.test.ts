@@ -310,4 +310,41 @@ describe('Dental MPR camera and crosshair synchronization with native Cornerston
     move([-2, -1, 0]);
     aligned([17.8, 23.9, 30]);
   });
+  it('uses source navigation bounds rather than the single calculated image depth', () => {
+    Object.values(viewports).forEach((viewport: any) => {
+      viewport.getImageData = () => ({ dimensions: [100, 100, 1], imageData: { worldToIndex: p => [p[0], p[1], 0] } });
+      viewport.getNavigationBounds = () => ({ dimensions: [100, 100, 100], imageData: { worldToIndex: p => [...p] } });
+    });
+    tool._applyDeltaShiftToSelectedViewportCameras(getRenderingEngine('engine'), annotations, [0, 0, 10]);
+    aligned([10, 20, 40]);
+  });
+  it('ignores pointer hover before annotations exist or during study teardown', () => {
+    expect(tool.mouseMoveCallback({ detail: {} }, undefined)).toBe(false);
+    expect(tool.mouseMoveCallback({ detail: {} }, null)).toBe(false);
+    expect(tool.mouseMoveCallback({ detail: {} }, [])).toBe(false);
+  });
+  it('jumps between calculated planes of the same prepared source without GPU volume APIs', () => {
+    Object.values(viewports).forEach((viewport: any) => { viewport.getSourceVolumeIdentity = () => 'prepared-study:source-hash:frame'; });
+    const source = viewports['mpr-axial'];
+    tool._getAnnotationsForViewportsWithDifferentCameras = (_enabled, items) => items.filter(item => item.data.viewportId !== source.id);
+    expect(tool._jump(getEnabledElement(source.element), [12, 23, 30])).toBe(true);
+    aligned([12, 23, 30]);
+  });
+  it('does not synchronize unrelated stacks, different prepared sources, or closed sources', () => {
+    const source = viewports['mpr-axial'], other = viewports['mpr-coronal'];
+    expect(tool._checkIfViewportsRenderingSameScene(source, other)).toBe(false);
+    source.getSourceVolumeIdentity = () => 'source-a';
+    other.getSourceVolumeIdentity = () => 'source-b';
+    expect(tool._checkIfViewportsRenderingSameScene(source, other)).toBe(false);
+    other.getSourceVolumeIdentity = () => null;
+    expect(tool._checkIfViewportsRenderingSameScene(source, other)).toBe(false);
+  });
+  it('retains the original GPU scene comparison', () => {
+    const source = viewports['mpr-axial'], other = viewports['mpr-coronal'];
+    source.getAllVolumeIds = () => ['volume-a', 'volume-b'];
+    other.getAllVolumeIds = () => ['volume-b', 'volume-a'];
+    expect(tool._checkIfViewportsRenderingSameScene(source, other)).toBe(true);
+    other.getAllVolumeIds = () => ['volume-c'];
+    expect(tool._checkIfViewportsRenderingSameScene(source, other)).toBe(false);
+  });
 });

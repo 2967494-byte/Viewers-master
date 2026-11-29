@@ -66,6 +66,22 @@ describe('Implant placement on each MPR plane', () => {
     jest.clearAllTimers();
     jest.useRealTimers();
   });
+  it('scopes a stack-backed implant to its source identity and blocks placement while its plane is pending', () => {
+    const viewport = {
+      type: 'stack', getCamera: () => ({viewPlaneNormal:[0,0,1]}),
+      getSourceVolumeIdentity: () => 'native-series:source:frame',
+      getFrameOfReferenceUID: () => 'frame', isMeasurementInputReady: jest.fn(() => false),
+    };
+    (getEnabledElement as jest.Mock).mockReturnValue({viewport});
+    const tool = new DentalImplantTool({configuration:{implant:{dimensions:{length:8,diameter:4}}}});
+    const event={detail:{element:document.createElement('div'),currentPoints:{world:[1,2,3]}}};
+    expect(tool.addNewAnnotation(event)).toBeUndefined();
+    expect(annotation.state.addAnnotation).not.toHaveBeenCalled();
+    viewport.isMeasurementInputReady.mockReturnValue(true);
+    const item=tool.addNewAnnotation(event);
+    expect(item.metadata.dentalVolumeId).toBe('native-series:source:frame');
+    expect(item.data.handles.points).toEqual([[1,2,3],[1,2,11]]);
+  });
   it('places the same patient-space axis and renders an axial end view versus coronal/sagittal side views', () => {
     const tool = new DentalImplantTool({
       configuration: { implant: { dimensions: { length: 10, diameter: 4 } } },
