@@ -10,7 +10,8 @@
   "types": "src/types/index.ts",
   "exports": {
     ".": "./src/index.tsx",
-    "./types": "./src/types/index.ts"
+    "./types": "./src/types/index.ts",
+    "./panorama": "./src/components/ManualPanorama/studioExports.ts"
   },
   "engines": {
     "node": ">=10",

@@ -26,6 +26,7 @@
       "@ohif/extension-ultrasound-pleura-bline": ["./extensions/usAnnotation/src"],
       "@ohif/mode-ultrasound-pleura-bline": ["./modes/usAnnotation/src"],
       "@ohif/extension-cornerstone": ["./extensions/cornerstone/src"],
+      "@ohif/extension-cornerstone/panorama": ["./extensions/cornerstone/src/components/ManualPanorama/studioExports.ts"],
       "@ohif/extension-dicom-pdf": ["./extensions/dicom-pdf/src"],
       "@state": ["./platform/app/src/state"]
     }

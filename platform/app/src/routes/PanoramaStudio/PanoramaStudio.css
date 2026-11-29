@@ -1,0 +1,389 @@
+.pano-studio {
+  --ps-primary: #a855f7;
+  --ps-accent: #22c55e;
+  --ps-bg: #09090b;
+  --ps-card: #18181b;
+  --ps-border: rgba(255, 255, 255, 0.08);
+  --ps-text: #f4f4f5;
+  --ps-dim: #a1a1aa;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  background: var(--ps-bg);
+  color: var(--ps-text);
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  width: 100vw;
+  overflow: hidden;
+  user-select: none;
+}
+
+.pano-studio * {
+  box-sizing: border-box;
+}
+
+.pano-studio-header {
+  background: rgba(15, 15, 18, 0.92);
+  border-bottom: 1px solid var(--ps-border);
+  padding: 10px 20px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  z-index: 30;
+  flex-shrink: 0;
+}
+
+.pano-studio-brand {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.pano-studio-brand-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ps-primary);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.pano-studio-brand-sub {
+  font-size: 10px;
+  color: var(--ps-dim);
+  letter-spacing: 0.04em;
+}
+
+.pano-studio-patient {
+  flex: 1;
+  min-width: 0;
+  padding-left: 16px;
+  border-left: 1px solid var(--ps-border);
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+}
+
+.pano-studio-patient-name {
+  font-size: 16px;
+  font-weight: 600;
+  color: #fff;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.pano-studio-patient-date {
+  font-size: 12px;
+  color: var(--ps-dim);
+  white-space: nowrap;
+}
+
+.pano-studio-status {
+  font-size: 12px;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #cbd5e1;
+  white-space: nowrap;
+}
+
+.pano-studio-status--ok {
+  background: rgba(34, 197, 94, 0.16);
+  color: #86efac;
+}
+
+.pano-studio-status--err {
+  background: rgba(239, 68, 68, 0.18);
+  color: #fca5a5;
+}
+
+.pano-studio-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pano-studio-btn {
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: #1e293b;
+  color: #e2e8f0;
+  border-radius: 8px;
+  padding: 7px 14px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.pano-studio-btn:hover:not(:disabled) {
+  background: #334155;
+  border-color: rgba(255, 255, 255, 0.25);
+}
+
+.pano-studio-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.pano-studio-btn--primary {
+  background: #059669;
+  border-color: #10b981;
+  color: #fff;
+}
+
+.pano-studio-btn--primary:hover:not(:disabled) {
+  background: #047857;
+}
+
+.pano-studio-btn--purple {
+  background: #7e22ce;
+  border-color: #a855f7;
+  color: #fff;
+}
+
+.pano-studio-btn--purple:hover:not(:disabled) {
+  background: #6b21a8;
+}
+
+.pano-studio-btn--active {
+  background: #22c55e;
+  border-color: #4ade80;
+  color: #052e16;
+}
+
+.pano-studio-main {
+  flex: 1;
+  min-height: 0;
+  padding: 14px;
+  display: grid;
+  grid-template-columns: 420px 210px 1fr;
+  gap: 14px;
+  position: relative;
+}
+
+.pano-studio-vp {
+  background: var(--ps-card);
+  border: 1px solid var(--ps-border);
+  border-radius: 14px;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+}
+
+.pano-studio-vp-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 14px;
+  border-bottom: 1px solid var(--ps-border);
+  font-size: 12px;
+  font-weight: 600;
+  color: #e2e8f0;
+  flex-shrink: 0;
+}
+
+.pano-studio-vp-meta {
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--ps-dim);
+}
+
+.pano-studio-canvas-wrap {
+  flex: 1;
+  min-height: 0;
+  position: relative;
+  background: #000;
+  overflow: hidden;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.pano-studio-canvas-wrap canvas {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.pano-studio-svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  touch-action: none;
+}
+
+.pano-studio-float-controls {
+  position: absolute;
+  right: 10px;
+  bottom: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid var(--ps-border);
+  border-radius: 10px;
+  padding: 5px;
+  z-index: 5;
+}
+
+.pano-studio-icon-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: rgba(30, 41, 59, 0.9);
+  color: #f8fafc;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+}
+
+.pano-studio-icon-btn:hover {
+  background: #334155;
+}
+
+.pano-studio-z-badge {
+  position: absolute;
+  left: 10px;
+  bottom: 10px;
+  background: rgba(15, 23, 42, 0.85);
+  border: 1px solid var(--ps-border);
+  border-radius: 8px;
+  padding: 4px 8px;
+  font-size: 11px;
+  color: #cbd5e1;
+  pointer-events: none;
+  z-index: 5;
+}
+
+.pano-studio-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 9px 12px;
+  border-top: 1px solid var(--ps-border);
+  background: rgba(15, 15, 18, 0.9);
+  flex-shrink: 0;
+}
+
+.pano-studio-top-strip {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  right: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  background: rgba(15, 23, 42, 0.82);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--ps-border);
+  border-radius: 10px;
+  z-index: 6;
+}
+
+.pano-studio-tune-strip {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(110px, 1fr));
+  gap: 14px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--ps-border);
+  background: rgba(15, 15, 18, 0.94);
+  flex-shrink: 0;
+}
+
+.pano-studio-slider-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.pano-studio-slider-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 11px;
+  color: var(--ps-dim);
+}
+
+.pano-studio-val-badge {
+  color: #e9d5ff;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.pano-studio-slider-item input[type='range'],
+.pano-studio-inline-range {
+  width: 100%;
+  accent-color: var(--ps-primary);
+  cursor: pointer;
+}
+
+.pano-studio-select {
+  background: #1e293b;
+  color: #f1f5f9;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 6px;
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.pano-studio-busy {
+  position: absolute;
+  inset: 0;
+  background: rgba(9, 9, 11, 0.65);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  font-size: 13px;
+  color: #e9d5ff;
+  z-index: 8;
+}
+
+.pano-studio-warning {
+  padding: 6px 12px;
+  background: #3b260b;
+  color: #fde68a;
+  font-size: 11px;
+  border-bottom: 1px solid rgba(251, 191, 36, 0.25);
+}
+
+.pano-studio-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(9, 9, 11, 0.94);
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  padding: 24px;
+  text-align: center;
+}
+
+.pano-studio-overlay progress {
+  width: 280px;
+  height: 8px;
+}
+
+@media (max-width: 1100px) {
+  .pano-studio-main {
+    grid-template-columns: 340px 180px 1fr;
+  }
+  .pano-studio-tune-strip {
+    grid-template-columns: repeat(2, minmax(120px, 1fr));
+  }
+}

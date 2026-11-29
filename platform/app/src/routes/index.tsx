@@ -8,6 +8,7 @@ import WorkList from './WorkList';
 import Local from './Local';
 import Debug from './Debug';
 import TokenViewer from './TokenViewer';
+import PanoramaStudio from './PanoramaStudio/PanoramaStudio';
 import NotFound from './NotFound';
 import buildModeRoutes from './buildModeRoutes';
 import PrivateRoute from './PrivateRoute';
@@ -81,6 +82,10 @@ const bakedInRoutes = [
   {
     path: `/v/:token`,
     children: TokenViewer,
+  },
+  {
+    path: `/pano/:token`,
+    children: PanoramaStudio,
   },
 ];
 

@@ -286,7 +286,11 @@ export async function reconstructPanorama({
   sample,
   thickness,
   heightMm,
-  mode,
+  mode = 'mean',
+  mipBlend,
+  maxWidth = 1000,
+  maxHeight = 450,
+  pixelSpacingMm = 0.35,
   signal,
   onProgress = () => {},
 }: {
@@ -295,21 +299,27 @@ export async function reconstructPanorama({
   sample: Sampler;
   thickness: number;
   heightMm: number;
-  mode: 'mean' | 'mip';
+  mode?: 'mean' | 'mip';
+  mipBlend?: number;
+  maxWidth?: number;
+  maxHeight?: number;
+  pixelSpacingMm?: number;
   signal: AbortSignal;
   onProgress?: (percent: number) => void;
 }): Promise<Raster> {
-  const width = Math.min(1000, Math.max(64, Math.ceil(curve.length / 0.35)));
-  const height = Math.min(450, Math.ceil(heightMm / 0.35));
+  const width = Math.min(maxWidth, Math.max(64, Math.ceil(curve.length / pixelSpacingMm)));
+  const height = Math.min(maxHeight, Math.max(2, Math.ceil(heightMm / pixelSpacingMm)));
   const pixels = new Float32Array(width * height);
-  const count = Math.min(41, Math.max(3, Math.ceil(thickness / 0.35) + 1));
+  const count = thickness <= 0 ? 1 : Math.min(41, Math.max(3, Math.ceil(thickness / 0.35) + 1));
+  const useBlend = typeof mipBlend === 'number' && Number.isFinite(mipBlend);
+  const blend = useBlend ? Math.max(0, Math.min(1, mipBlend)) : 0;
   const checkpoint = reconstructionWork(signal);
   let reported = -1;
   for (let x = 0; x < width; x++) {
     checkCancelled(signal);
     const { point, normal } = curveFrame(curve, (x / (width - 1)) * curve.length, up);
     const rays = Array.from({ length: count }, (_, s) => {
-      const offset = (s / (count - 1) - 0.5) * thickness;
+      const offset = count === 1 ? 0 : (s / (count - 1) - 0.5) * thickness;
       return samplingLine(
         sample,
         [
@@ -322,16 +332,24 @@ export async function reconstructPanorama({
     });
     for (let y = 0; y < height; y++) {
       const vertical = (0.5 - y / (height - 1)) * heightMm;
-      let value = mode === 'mip' ? -Infinity : 0,
+      let sum = 0,
+        maxVal = -Infinity,
         valid = 0;
       for (let s = 0; s < count; s++) {
         const voxel = rays[s](vertical);
         if (Number.isFinite(voxel)) {
-          value = mode === 'mip' ? Math.max(value, voxel) : value + voxel;
+          sum += voxel;
+          if (voxel > maxVal) maxVal = voxel;
           valid++;
         }
       }
-      pixels[y * width + x] = valid ? (mode === 'mip' ? value : value / valid) : NaN;
+      if (!valid) {
+        pixels[y * width + x] = NaN;
+      } else if (useBlend) {
+        pixels[y * width + x] = (1 - blend) * (sum / valid) + blend * maxVal;
+      } else {
+        pixels[y * width + x] = mode === 'mip' ? maxVal : sum / valid;
+      }
       // Even a tall slab must remain cancellable before a whole column is finished.
       if (y % 16 === 15) {
         const pause = checkpoint();
@@ -352,12 +370,29 @@ export async function reconstructPanorama({
   return trimEmptyRasterRows({ pixels, width, height, widthMm: curve.length, heightMm });
 }
 
-type SectionParameters = { curve: Curve; up: Point3; sample: Sampler; distance: number; heightMm: number; tilt?: number };
+type SectionParameters = {
+  curve: Curve;
+  up: Point3;
+  sample: Sampler;
+  distance: number;
+  heightMm: number;
+  widthMm?: number;
+  tilt?: number;
+};
 
 /** The same sampling grid is used for a live frame and for all nine review frames. */
-function prepareSection({ curve, up, sample, distance: mm, heightMm, tilt = 0 }: SectionParameters) {
+function prepareSection({
+  curve,
+  up,
+  sample,
+  distance: mm,
+  heightMm,
+  widthMm = 60,
+  tilt = 0,
+}: SectionParameters) {
   if (!Number.isFinite(mm) || mm < 0 || mm > curve.length) return null;
-  const widthMm = 60, width = Math.ceil(widthMm / 0.5) + 1, height = Math.ceil(heightMm / 0.5) + 1;
+  const width = Math.ceil(widthMm / 0.5) + 1,
+    height = Math.ceil(heightMm / 0.5) + 1;
   const { point, normal, vertical } = sectionFrame(curve, mm, up, tilt);
   const rays = Array.from({ length: width }, (_, x) => {
     const horizontal = (x / (width - 1) - 0.5) * widthMm;
@@ -365,8 +400,8 @@ function prepareSection({ curve, up, sample, distance: mm, heightMm, tilt = 0 }:
   });
   const raster: Raster = { pixels: new Float32Array(width * height), width, height, widthMm, heightMm };
   const row = (y: number) => {
-    const vertical = (0.5 - y / (height - 1)) * heightMm;
-    for (let x = 0; x < width; x++) raster.pixels[y * width + x] = rays[x](vertical);
+    const vPos = (0.5 - y / (height - 1)) * heightMm;
+    for (let x = 0; x < width; x++) raster.pixels[y * width + x] = rays[x](vPos);
   };
   return { raster, row };
 }
@@ -376,6 +411,37 @@ export function reconstructSection(parameters: SectionParameters): Raster | null
   const section = prepareSection(parameters);
   if (!section) return null;
   for (let y = 0; y < section.raster.height; y++) section.row(y);
+  return section.raster;
+}
+
+/** Async cancellable wrapper around prepareSection for a single cross-section. */
+export async function reconstructSingleSection({
+  curve,
+  up,
+  sample,
+  distanceMm,
+  heightMm,
+  widthMm = 60,
+  signal,
+}: {
+  curve: Curve;
+  up: Point3;
+  sample: Sampler;
+  distanceMm: number;
+  heightMm: number;
+  widthMm?: number;
+  signal: AbortSignal;
+}): Promise<Raster | null> {
+  const checkpoint = reconstructionWork(signal);
+  checkCancelled(signal);
+  const section = prepareSection({ curve, up, sample, distance: distanceMm, heightMm, widthMm });
+  if (!section) return null;
+  for (let y = 0; y < section.raster.height; y++) {
+    section.row(y);
+    const pause = checkpoint();
+    if (pause) await pause;
+  }
+  checkCancelled(signal);
   return section.raster;
 }
 
