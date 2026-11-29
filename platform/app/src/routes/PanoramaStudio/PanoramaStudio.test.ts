@@ -11,7 +11,7 @@ jest.mock('../../utils/S3FileService', () => ({
 import { buildCurve, type Point3 } from '@ohif/extension-cornerstone/panorama';
 import { buildVolumeFromSlices } from './volumeLoader';
 import { resolvePanoramaEditorUrl } from './resolveUrlHelper';
-import { normalizeCropRect, renderPanoramaPixels } from './exportPanoramaPng';
+import { computeExportDimensions, normalizeCropRect, renderPanoramaPixels } from './exportPanoramaPng';
 import {
   computeArchHandles,
   computeThicknessEnvelope,
@@ -115,6 +115,11 @@ describe('PanoramaStudio helpers', () => {
     expect(clamped!.w).toBeCloseTo(0.2, 5);
     expect(clamped!.h).toBeCloseTo(0.5, 5);
     expect(normalizeCropRect({ x: 0.1, y: 0.1, w: 0.005, h: 0.5 })).toBeNull();
+
+    // Upscale narrow exports so delivery watermark renders with full ORBITAL 3D footer proportions
+    expect(computeExportDimensions(560, 343)).toEqual({ width: 1400, height: 858 });
+    expect(computeExportDimensions(1600, 900)).toEqual({ width: 1600, height: 900 });
+    expect(computeExportDimensions(100, 300)).toEqual({ width: 933, height: 2800 });
   });
 
   test('archManipulator translates, scales width/depth around apex, and computes corridor envelope', () => {

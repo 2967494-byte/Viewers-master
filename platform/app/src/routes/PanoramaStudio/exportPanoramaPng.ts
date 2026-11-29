@@ -44,14 +44,37 @@ export function normalizeCropRect(crop?: PanoramaCropRect | null): PanoramaCropR
   return { x: x0, y: y0, w, h };
 }
 
+export function computeExportDimensions(
+  srcWidth: number,
+  srcHeight: number,
+  minWidth = 1400,
+  maxDim = 2800
+): { width: number; height: number } {
+  const sw = Math.max(1, Math.round(srcWidth));
+  const sh = Math.max(1, Math.round(srcHeight));
+  if (sw >= minWidth) {
+    return { width: sw, height: sh };
+  }
+  const scale = Math.min(minWidth / sw, maxDim / Math.max(sw, sh));
+  if (!Number.isFinite(scale) || scale <= 1) {
+    return { width: sw, height: sh };
+  }
+  return {
+    width: Math.max(1, Math.round(sw * scale)),
+    height: Math.max(1, Math.round(sh * scale)),
+  };
+}
+
 /**
- * Render clean grayscale panorama PNG (no rulers, labels, or crosshairs) applying optional crop.
+ * Render clean grayscale panorama PNG (no rulers, labels, or crosshairs) applying optional crop
+ * and high-resolution upscaling so the delivery footer renders at consistent proportions.
  */
 export function exportCleanPanoramaPng(
   raster: Raster,
   range: VoiRange,
   sharpness = 1,
-  crop?: PanoramaCropRect | null
+  crop?: PanoramaCropRect | null,
+  minExportWidth = 1400
 ): string {
   const { width, height } = raster;
   const displayPixels = renderPanoramaPixels(raster, range, sharpness);
@@ -74,20 +97,23 @@ export function exportCleanPanoramaPng(
   srcCtx.putImageData(imgData, 0, 0);
 
   const validCrop = normalizeCropRect(crop);
-  if (!validCrop) {
+  const sx = validCrop ? Math.max(0, Math.min(width - 1, Math.round(validCrop.x * width))) : 0;
+  const sy = validCrop ? Math.max(0, Math.min(height - 1, Math.round(validCrop.y * height))) : 0;
+  const sw = validCrop ? Math.max(1, Math.min(width - sx, Math.round(validCrop.w * width))) : width;
+  const sh = validCrop ? Math.max(1, Math.min(height - sy, Math.round(validCrop.h * height))) : height;
+
+  const { width: outW, height: outH } = computeExportDimensions(sw, sh, minExportWidth);
+  if (!validCrop && outW === width && outH === height) {
     return srcCanvas.toDataURL('image/png');
   }
 
-  const sx = Math.max(0, Math.min(width - 1, Math.round(validCrop.x * width)));
-  const sy = Math.max(0, Math.min(height - 1, Math.round(validCrop.y * height)));
-  const sw = Math.max(1, Math.min(width - sx, Math.round(validCrop.w * width)));
-  const sh = Math.max(1, Math.min(height - sy, Math.round(validCrop.h * height)));
-
   const outCanvas = document.createElement('canvas');
-  outCanvas.width = sw;
-  outCanvas.height = sh;
+  outCanvas.width = outW;
+  outCanvas.height = outH;
   const outCtx = outCanvas.getContext('2d');
   if (!outCtx) throw new Error('Не удалось создать холст кропа для сохранения PNG');
-  outCtx.drawImage(srcCanvas, sx, sy, sw, sh, 0, 0, sw, sh);
+  outCtx.imageSmoothingEnabled = true;
+  outCtx.imageSmoothingQuality = 'high';
+  outCtx.drawImage(srcCanvas, sx, sy, sw, sh, 0, 0, outW, outH);
   return outCanvas.toDataURL('image/png');
 }
