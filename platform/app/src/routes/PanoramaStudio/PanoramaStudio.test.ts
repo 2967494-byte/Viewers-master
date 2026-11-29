@@ -1,3 +1,13 @@
+jest.mock('@cornerstonejs/core', () => ({
+  imageLoader: { registerImageLoader: jest.fn(), loadImage: jest.fn() },
+}), { virtual: true });
+jest.mock('@cornerstonejs/dicom-image-loader', () => ({
+  wadouri: { fileManager: { add: jest.fn(), remove: jest.fn() }, loadImage: jest.fn() },
+}), { virtual: true });
+jest.mock('../../utils/S3FileService', () => ({
+  s3FileService: { getObjectAsBlob: jest.fn(), getJsonObject: jest.fn() },
+}));
+
 import { buildVolumeFromSlices } from './volumeLoader';
 import { resolvePanoramaEditorUrl } from './resolveUrlHelper';
 import { normalizeCropRect, renderPanoramaPixels } from './exportPanoramaPng';
@@ -89,12 +99,12 @@ describe('PanoramaStudio helpers', () => {
     const px = renderPanoramaPixels(raster, { lower: -500, upper: 2500 }, 1);
     expect(Array.from(px)).toEqual([0, 128, 255, 0]);
 
-    expect(normalizeCropRect({ x: 0.8, y: 0.2, w: 0.5, h: 0.5 })).toEqual({
-      x: 0.8,
-      y: 0.2,
-      w: 0.2,
-      h: 0.5,
-    });
+    const clamped = normalizeCropRect({ x: 0.8, y: 0.2, w: 0.5, h: 0.5 });
+    expect(clamped).not.toBeNull();
+    expect(clamped!.x).toBeCloseTo(0.8, 5);
+    expect(clamped!.y).toBeCloseTo(0.2, 5);
+    expect(clamped!.w).toBeCloseTo(0.2, 5);
+    expect(clamped!.h).toBeCloseTo(0.5, 5);
     expect(normalizeCropRect({ x: 0.1, y: 0.1, w: 0.005, h: 0.5 })).toBeNull();
   });
 });
