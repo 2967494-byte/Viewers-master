@@ -146,7 +146,7 @@ const PanoramaStudio: React.FC = () => {
   const [centerMm, setCenterMm] = useState(0);
 
   const [thickness, setThickness] = useState(20);
-  const [heightMm, setHeightMm] = useState(120);
+  const [heightMm, setHeightMm] = useState(100);
   const [mipBlend, setMipBlend] = useState(0.05);
   const [sharpness, setSharpness] = useState(7);
   const [range, setRange] = useState<VoiRange>({ lower: -500, upper: 2500 });
