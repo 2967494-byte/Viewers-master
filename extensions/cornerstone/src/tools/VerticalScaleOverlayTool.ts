@@ -24,22 +24,8 @@ class VerticalScaleOverlayTool extends AnnotationDisplayTool {
   }
 
   private _initCameraListener() {
-    if (!this._cameraModifiedHandler) {
-      this._cameraModifiedHandler = (evt: any) => {
-        const { element } = evt.detail || {};
-        if (!element) return;
-
-        // Trigger annotation render
-        if (triggerAnnotationRender) {
-          triggerAnnotationRender(element);
-        }
-      };
-
-      eventTarget.addEventListener(
-        Enums.Events.CAMERA_MODIFIED,
-        this._cameraModifiedHandler
-      );
-    }
+    // Cornerstone's viewport render/annotation loop already updates annotations on camera changes;
+    // keeping a global eventTarget listener here leaked across mode switches and duplicated SVG redraws.
   }
 
   private _getCrosshairsCenter(element: HTMLDivElement): number[] | null {

@@ -1,10 +1,11 @@
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict');
 const root=path.resolve(__dirname,'..'),base='http://127.0.0.1:5185/3dviewer/';
-const study=path.join(root,'tmp/windows10-fast-unpack-20261120/test-profile/Studies/legacy-desktop-fixture-123456789-a06-synthetic-16x16/_viewer/a06-synthetic-16x16-v1/jpeg2000-20x/a06-generation/series');
+const defaultStudy=path.join(root,'tmp/windows10-fast-unpack-20261120/test-profile/Studies/legacy-desktop-fixture-123456789-a06-synthetic-16x16/_viewer/a06-synthetic-16x16-v1/jpeg2000-20x/a06-generation/series');
+const study=fs.existsSync(defaultStudy)?defaultStudy:path.resolve(process.env.DUAL_TEST_FIXTURE||'/tmp/orbital-web-dual-synth-fixture');
 const files=fs.readdirSync(study).filter(n=>n.endsWith('.dcm')).slice(0,12).map(n=>path.join(study,n));
 const key='orbital:web-viewer-backend:v1';
 (async()=>{
- const browser=await chromium.launch({headless:true,args:['--use-angle=d3d11','--disable-vulkan']});
+ const browser=await chromium.launch({headless:true,args:process.platform==='darwin'?['--use-gl=angle','--use-angle=metal']:['--use-angle=d3d11','--disable-vulkan']});
  const results=[];
  try{for(const mode of ['gpu','cpu','canvas']){
   const context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage(),errors=[];

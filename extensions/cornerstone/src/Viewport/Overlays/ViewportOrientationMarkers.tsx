@@ -1,11 +1,11 @@
-import React, { useEffect, useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo, useRef } from 'react';
 import classNames from 'classnames';
 import { metaData, Enums, getEnabledElement } from '@cornerstonejs/core';
 import { utilities } from '@cornerstonejs/tools';
 import { vec3 } from 'gl-matrix';
 
 import './ViewportOrientationMarkers.css';
-import { useViewportRendering } from '../../hooks';
+import isViewportBackgroundLight from './isViewportBackgroundLight';
 const { getOrientationStringLPS, invertOrientationStringLPS } = utilities.orientation;
 
 function ViewportOrientationMarkers({
@@ -17,11 +17,26 @@ function ViewportOrientationMarkers({
   orientationMarkers = ['top', 'left'],
 }: withAppTypes) {
   const [cameraModifiedTime, setCameraModifiedTime] = useState(0);
-  const { isViewportBackgroundLight: isLight } = useViewportRendering(viewportId);
+  const lastOrientationKeyRef = useRef('');
   const { cornerstoneViewportService } = servicesManager.services;
+  const isLight = isViewportBackgroundLight(cornerstoneViewportService, viewportId);
 
   useEffect(() => {
-    const cameraModifiedListener = () => setCameraModifiedTime(Date.now());
+    lastOrientationKeyRef.current = '';
+    const cameraModifiedListener = () => {
+      const camera = getEnabledElement(element)?.viewport?.getCamera?.();
+      const normal = camera?.viewPlaneNormal;
+      const up = camera?.viewUp;
+      const key =
+        normal && up
+          ? `${normal[0].toFixed(4)},${normal[1].toFixed(4)},${normal[2].toFixed(4)}|${up[0].toFixed(4)},${up[1].toFixed(4)},${up[2].toFixed(4)}`
+          : '';
+      if (key && key === lastOrientationKeyRef.current) {
+        return;
+      }
+      lastOrientationKeyRef.current = key;
+      setCameraModifiedTime(Date.now());
+    };
     element.addEventListener(Enums.Events.CAMERA_MODIFIED, cameraModifiedListener);
 
     return () => {

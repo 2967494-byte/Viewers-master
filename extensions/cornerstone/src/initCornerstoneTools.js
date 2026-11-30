@@ -58,6 +58,7 @@ import VolumeRotateMouseWheelTool from './tools/VolumeRotateMouseWheelTool';
 import DentalImplantTool from './tools/DentalImplantTool';
 import CrosshairsTool from './tools/DentalCrosshairsTool';
 import DentalMagnifyTool from './tools/DentalMagnifyTool';
+import DentalWindowLevelTool from './tools/DentalWindowLevelTool';
 import { dentalMeasurementTools } from './tools/DentalMeasurementTools';
 
 export default function initCornerstoneTools(configuration = {}) {
@@ -99,6 +100,7 @@ export default function initCornerstoneTools(configuration = {}) {
   addTool(MagnifyTool);
   addTool(CrosshairsTool);
   addTool(DentalMagnifyTool);
+  addTool(DentalWindowLevelTool);
   addTool(RectangleScissorsTool);
   addTool(SphereScissorsTool);
   addTool(CircleScissorsTool);
@@ -209,6 +211,7 @@ const toolNames = {
   VolumeRotateMouseWheel: VolumeRotateMouseWheelTool.toolName,
   DentalImplant: DentalImplantTool.toolName,
   DentalMagnify: DentalMagnifyTool.toolName,
+  DentalWindowLevel: DentalWindowLevelTool.toolName,
 };
 
 export { toolNames };

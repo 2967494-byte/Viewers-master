@@ -2,8 +2,11 @@
 // patient data, real launch token, credential or remote medical file is used.
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),assert=require('node:assert/strict'),crypto=require('node:crypto');
 const root=path.resolve(__dirname,'..'),base=process.env.DUAL_TEST_URL||'http://127.0.0.1:5185/3dviewer/',origin=new URL(base).origin;
-const fixture=path.join(root,'tmp/windows10-fast-unpack-20261120/test-profile/Studies/legacy-desktop-fixture-123456789-a06-synthetic-16x16/_viewer/a06-synthetic-16x16-v1/jpeg2000-20x/a06-generation/series');
+const defaultFixture=path.join(root,'tmp/windows10-fast-unpack-20261120/test-profile/Studies/legacy-desktop-fixture-123456789-a06-synthetic-16x16/_viewer/a06-synthetic-16x16-v1/jpeg2000-20x/a06-generation/series');
+const fixture=fs.existsSync(defaultFixture)?defaultFixture:path.resolve(process.env.DUAL_TEST_FIXTURE||'/tmp/orbital-web-dual-synth-fixture');
 const metadata=JSON.parse(fs.readFileSync(path.join(fixture,'ohif_metadata.json'),'utf8')).slice(0,Number(process.env.DUAL_TEST_SLICES||16));
+const sliceRows=Number(metadata[0]?.Rows||metadata[0]?.['00280010']?.Value?.[0]||800);
+const sliceCols=Number(metadata[0]?.Columns||metadata[0]?.['00280011']?.Value?.[0]||800);
 const prefix='hot/synthetic/appt_dual/',viewer=prefix+'_viewer/',generation=viewer+'1/j2k/g1/',future=new Date(Date.now()+3600000).toISOString();
 const objects={
  [viewer+'representations.json']:{schemaVersion:1,sourceVersion:1,expiresAt:future,defaultRepresentationId:'j2k',representations:[{id:'j2k',status:'ready',manifest:'1/j2k/g1/manifest.json'}]},
@@ -14,7 +17,7 @@ for(const item of metadata)objects[generation+'series/'+item._url]=fs.readFileSy
 const resources=Object.fromEntries(Object.keys(objects).map(k=>[k,origin+'/synthetic-bucket/'+k]));
 const key='orbital:web-viewer-backend:v1';
 (async()=>{
- const browser=await chromium.launch({headless:true,args:['--use-angle=d3d11','--disable-vulkan']});const results=[];
+ const browser=await chromium.launch({headless:true,args:process.platform==='darwin'?['--use-gl=angle','--use-angle=metal']:['--use-angle=d3d11','--disable-vulkan']});const results=[];
  try{for(const scenario of (process.env.DUAL_TEST_SCENARIOS||'error,allocation,policy,network,canvas').split(',')){
   const cpuReports=[];const context=await browser.newContext({viewport:{width:1440,height:1000}}),page=await context.newPage(),errors=[];let resolves=0,workerRequests=0;
   page.setDefaultTimeout(90000);page.on('pageerror',e=>{errors.push(e.message);console.log('PAGE ERROR',scenario,e.message);});
@@ -70,7 +73,7 @@ const key='orbital:web-viewer-backend:v1';
   try{await page.waitForFunction(()=>window.__orbitalWebCpu?.ready,null,{timeout:process.env.DUAL_DEBUG?15000:90000});}catch(e){console.log('FAILED',scenario,await page.evaluate(()=>({url:location.href,body:document.body.innerText,loader:document.getElementById('orbital-study-loader')?.shadowRoot?.textContent?.slice(-2000),native:window.__orbitalNativePlanes,last:window.__orbitalLastCpuReport,mode:window.config.desktopPreparedVolume,displayCPU:window.config.useCPURendering,modal:window.config.showCPUFallbackMessage,active:window.services?.displaySetService.getActiveDisplaySets().map(s=>({id:s.displaySetInstanceUID,count:s.images?.length})),viewports:window.services&&[...window.services.viewportGridService.getState().viewports.keys()]})));throw e;}
   await page.waitForFunction(()=>['mpr-axial','mpr-coronal','mpr-sagittal'].every(id=>window.services.cornerstoneViewportService.getRenderingEngine()?.getViewport(id)?.isSourcePlaneReady?.()));
   const stats=await page.evaluate(async()=>({preparation:window.__orbitalWebCpu.report().preparation,worker:await window.__orbitalWebCpu.stats(),volumes:window.cornerstone.cache.getVolumes().length,cacheBytes:window.cornerstone.cache.getCacheSize(),mode:window.config.desktopPreparedVolume.backend,displayCpu:window.services.cornerstoneViewportService.getRenderingEngine().getViewport('mpr-axial').useCPURendering}));
-  assert.equal(stats.worker.frames,metadata.length);assert.equal(stats.worker.bytes,metadata.length*800*800*2);assert.equal(stats.volumes,0);assert.equal(stats.worker.gpu,null);
+  assert.equal(stats.worker.frames,metadata.length);assert.equal(stats.worker.bytes,metadata.length*sliceRows*sliceCols*2);assert.equal(stats.volumes,0);assert.equal(stats.worker.gpu,null);
   assert.equal(stats.preparation.state,'ready');assert.equal(stats.preparation.peakInFlight,Number(process.env.DUAL_LOOKAHEAD)||2);assert(stats.preparation.timings.decodeMs>0);assert.equal(stats.displayCpu,scenario==='canvas');assert.equal(resolves,scenario==='canvas'?1:2);assert.equal(workerRequests,1);
   assert.equal(await page.evaluate(()=>window.config.desktopPreparedVolume.backend),'web-cpu');
   // A later opening uses the saved CPU route immediately, with no GPU retry.

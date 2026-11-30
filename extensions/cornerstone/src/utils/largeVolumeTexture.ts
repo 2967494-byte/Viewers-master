@@ -3,8 +3,8 @@ import { configureAdaptiveVolumeTexture, installRenderingPreferenceControl, getD
 import { getRenderingPreference } from '@ohif/core/src/constants/orbitalRendering';
 import { getAutomaticGpuProfile } from '@ohif/core/src/constants/orbitalGpuProfile';
 
-const FLOAT_TEXTURE_BUDGET = 1024 ** 3;
 const COMPACT_TEXTURE_BUDGET = 768 * 1024 ** 2;
+const FLOAT_TEXTURE_BUDGET = COMPACT_TEXTURE_BUDGET;
 const configured = new WeakSet<object>();
 let installed = false;
 

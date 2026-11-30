@@ -2,7 +2,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
 const study=process.argv[2]||'C:/Users/Matvey/Downloads/appt_69562_daf9b6db2ca3/УРМАНОВА Е О ОТКР РОТ/Data';
 const base=process.env.CPU_TEST_URL||'http://127.0.0.1:5183/test/';
 (async()=>{
- const browser=await chromium.launch({headless:true,args:['--use-angle=d3d11','--disable-vulkan']});
+ const browser=await chromium.launch({headless:true,args:process.platform==='win32'?['--use-angle=d3d11','--disable-vulkan']:[]});
  const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];
  page.on('pageerror',e=>errors.push(e.stack));page.setDefaultTimeout(180000);
  try{

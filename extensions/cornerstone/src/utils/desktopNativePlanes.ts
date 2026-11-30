@@ -22,6 +22,22 @@ export function isDesktopNativePlanes() {
 const notify = () => document.dispatchEvent(new Event(stateEvent));
 const planeFor = (manifest, camera, thickness = undefined) => cameraPlane(manifest, camera, thickness ? { slabThickness: thickness } : undefined);
 const params = m => new URLSearchParams({ seriesUID: m.seriesInstanceUID, identity: m.sourceIdentity });
+const isVec3 = v => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
+const isValidCamera = c => Boolean(c && isVec3(c.focalPoint) && isVec3(c.viewPlaneNormal) && isVec3(c.viewUp) &&
+  Math.hypot(...c.viewPlaneNormal) > 1e-8 && Math.hypot(...c.viewUp) > 1e-8 &&
+  Number.isFinite(c.parallelScale) && c.parallelScale > 0);
+const isViewportStackReady = viewport => {
+  if (!viewport || viewport.type !== core.Enums.ViewportType.STACK) return false;
+  if (viewport.useCPURendering) {
+    if (viewport._cpuFallbackEnabledElement) {
+      return Boolean(viewport._cpuFallbackEnabledElement.image && viewport._cpuFallbackEnabledElement.metadata);
+    }
+    return isValidCamera(viewport.getCamera?.());
+  }
+  if (core.Enums?.ViewportStatus?.LOADING && viewport.viewportStatus === core.Enums.ViewportStatus.LOADING) return false;
+  if (typeof viewport.getActor === 'function' && !viewport.getActor(viewport.id) && !viewport._imageData) return false;
+  return true;
+};
 export function getDesktopNativeState(viewportId) {
   const record = session?.records.get(viewportId);
   return record ? { index: record.index, total: session.manifest.dimensions[record.axis],
@@ -128,7 +144,7 @@ export async function closeDesktopNativePlanes() {
       if (element) for (const item of annotation.state.getAnnotations('Crosshairs', element) || []) {
         if (item.data?.viewportId === record.id) annotation.state.removeAnnotation(item.annotationUID);
       }
-      record.unbind?.(); record.unbindCpuCamera?.(); record.resource?.dispose();
+      record.unbind?.(); record.unbindCpuCamera?.(); record.unbindCpuCamera = null; record.cpuCameraViewport = null; record.resource?.dispose();
     }
     current.placeholder?.dispose();
     closing = closing.catch(() => {}).then(() => current.queue.close());
@@ -285,14 +301,27 @@ export function bindDesktopNativeViewport({ viewportId, element, servicesManager
   const current = session, record = current?.records.get(viewportId);
   if (!record || !element || current.closed) return () => {};
   const viewport = core.getEnabledElement(element)?.viewport;
-  if (!viewport || viewport.type !== core.Enums.ViewportType.STACK) return () => {};
+  if (!isViewportStackReady(viewport)) return () => {};
   record.unbind?.(); record.viewport = viewport;
+  if (record.cpuCameraViewport && record.cpuCameraViewport !== viewport) {
+    record.unbindCpuCamera?.();
+    record.unbindCpuCamera = null;
+    record.cpuCameraViewport = null;
+  }
   // Initial setStack must have supplied image metadata before the 3D Canvas
   // navigation adapter can derive its first camera.
-  record.unbindCpuCamera ||= installCanvasPlaneCamera(viewport);
+  if (viewport.useCPURendering && !record.unbindCpuCamera) {
+    const unbindCpu = installCanvasPlaneCamera(viewport);
+    if (unbindCpu) {
+      record.unbindCpuCamera = unbindCpu;
+      record.cpuCameraViewport = viewport;
+    }
+  }
+  const currentCamera = copyCamera(viewport.getCamera());
+  if (!isValidCamera(currentCamera)) return () => {};
   record.awaitingRender = true;
-  record.displayCamera = copyCamera(viewport.getCamera());
-  record.initialCamera ||= copyCamera(viewport.getCamera());
+  record.displayCamera = currentCamera;
+  if (!isValidCamera(record.initialCamera)) record.initialCamera = copyCamera(currentCamera);
   record.presentation = planeDisplayProperties(viewport.getProperties(), record.resource.image);
   const unbindPresentation = registerPlanePresentation(viewport.getRenderingEngine(), viewport, {
     getCamera: () => !current.closed && record.viewport === viewport &&
@@ -433,6 +462,7 @@ export function bindDesktopNativeViewport({ viewportId, element, servicesManager
     }
   };
   const onWheel = event => {
+    if (event.ctrlKey || event.metaKey) return;
     event.preventDefault(); event.stopImmediatePropagation();
     servicesManager.services.viewportGridService.setActiveViewportId(viewportId);
     scrollDesktopNativePlane(viewportId, record.index + Math.sign(event.deltaY));

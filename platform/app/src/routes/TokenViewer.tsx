@@ -37,6 +37,9 @@ const TokenViewer: React.FC = () => {
           if (httpStatus === 401) throw new Error('Войдите в личный кабинет и откройте исследование заново.');
           if (httpStatus === 403) throw new Error('Кабинет отказал в доступе к исследованию.');
           if (httpStatus === 404 || httpStatus === 410) {
+            if (new URLSearchParams(window.location.search).get('viewerBackend') === 'cpu') {
+              throw new Error('Режим совместимости (CPU) уже включён для этого снимка, но временная ссылка истекла. Вернитесь в карточку пациента и откройте исследование заново.');
+            }
             throw new Error('Ссылка на исследование больше не действует. Откройте исследование заново из личного кабинета.');
           }
           throw new Error('Не удалось получить доступ к исследованию из личного кабинета.');

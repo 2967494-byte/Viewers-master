@@ -85,6 +85,7 @@ class CornerstoneViewportService extends PubSubService implements IViewportServi
   viewportResizeTimer = null;
   gridResizeDelay = 50;
   gridResizeTimeOut = null;
+  private pendingEasyResizeFrame: number | null = null;
 
   constructor(servicesManager: AppTypes.ServicesManager) {
     super(EVENTS);
@@ -182,10 +183,19 @@ class CornerstoneViewportService extends PubSubService implements IViewportServi
     // we don't double resize the viewports when viewports in the grid are
     // resized individually
     if (isEasyResize) {
-      this.performResize();
       this.resetGridResizeTimeout();
       this.resizeQueue = [];
       clearTimeout(this.viewportResizeTimer);
+      if (typeof requestAnimationFrame === 'function') {
+        if (this.pendingEasyResizeFrame === null) {
+          this.pendingEasyResizeFrame = requestAnimationFrame(() => {
+            this.pendingEasyResizeFrame = null;
+            this.performResize();
+          });
+        }
+      } else {
+        this.performResize();
+      }
     } else {
       this.enqueueViewportResizeRequest();
     }
@@ -199,6 +209,10 @@ class CornerstoneViewportService extends PubSubService implements IViewportServi
     releaseAllSkulls();
     releasePanoramaSessions();
     cache.getVolumes().forEach(volume => volume?.cancelLoading?.());
+    if (this.pendingEasyResizeFrame !== null && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(this.pendingEasyResizeFrame);
+      this.pendingEasyResizeFrame = null;
+    }
     this._removeResizeObserver();
     this.viewportGridResizeObserver = null;
     try {
@@ -495,6 +509,7 @@ class CornerstoneViewportService extends PubSubService implements IViewportServi
     // ENABLED_ELEMENT again and again, which will run onEnableElement callbacks
     renderingEngine.enableElement(viewportInput);
 
+    if ((viewportData as any).desktopNative) (viewportData as any).desktopNativeReady = false;
     viewportInfo.setViewportOptions(viewportOptions);
     viewportInfo.setDisplaySetOptions(displaySetOptions);
     viewportInfo.setViewportData(viewportData);
@@ -515,10 +530,13 @@ class CornerstoneViewportService extends PubSubService implements IViewportServi
     // viewport to access.  Doing it too early can result in exceptions or
     // invalid data.
     displaySetPromise.then(() => {
+      if ((viewportData as any).desktopNative) (viewportData as any).desktopNativeReady = true;
       this._broadcastEvent(this.EVENTS.VIEWPORT_DATA_CHANGED, {
         viewportData,
         viewportId,
       });
+    }).catch(err => {
+      console.error('[CornerstoneViewportService] Failed to set viewport data', viewportId, err);
     });
   }
 
@@ -1404,7 +1422,6 @@ class CornerstoneViewportService extends PubSubService implements IViewportServi
 
           const renderingEngine = this.renderingEngine;
           renderingEngine.resize(isImmediate);
-          renderingEngine.render();
           this.beforeResizePositionPresentations.forEach((positionPresentation, viewportId) => {
             this.setPresentations(viewportId, { positionPresentation });
           });

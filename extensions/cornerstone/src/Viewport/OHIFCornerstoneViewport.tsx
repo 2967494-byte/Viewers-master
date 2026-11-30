@@ -108,10 +108,17 @@ const OHIFCornerstoneViewport = React.memo(
 
     const [viewportDialogState] = useViewportDialog();
     // useCallback for scroll bar height calculation
-    const setImageScrollBarHeight = useCallback(() => {
-      const scrollbarHeight = `${elementRef.current.clientHeight - 10}px`;
-      setScrollbarHeight(scrollbarHeight);
-    }, [elementRef]);
+    const setImageScrollBarHeight = useCallback(
+      (explicitHeight?: number) => {
+        const height =
+          typeof explicitHeight === 'number'
+            ? explicitHeight
+            : elementRef.current?.clientHeight ?? 0;
+        const scrollbarHeight = `${Math.max(0, height - 10)}px`;
+        setScrollbarHeight(scrollbarHeight);
+      },
+      [elementRef]
+    );
 
     // useCallback for onResize
     const onResize = useCallback(
@@ -130,7 +137,7 @@ const OHIFCornerstoneViewport = React.memo(
             viewportDimensions.set(viewportId, { width, height });
             // Perform resize operations
             cornerstoneViewportService.resize();
-            setImageScrollBarHeight();
+            setImageScrollBarHeight(height);
           }
         }
       },

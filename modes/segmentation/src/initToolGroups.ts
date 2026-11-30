@@ -214,8 +214,7 @@ function createTools({ utilityModule, commandsManager }) {
       /*
       { toolName: 'CenterCross' },
       */
-      { toolName: 'VerticalScaleOverlay' },
-      // FocalPointCross removed - dot is now drawn by VerticalScaleOverlay
+      // FocalPointCross/VerticalScaleOverlay removed - focal dot is drawn directly by DentalCrosshairsTool
     ],
     disabled: [{ toolName: 'ReferenceLines' }, { toolName: 'AdvancedMagnify' }],
   };
@@ -242,11 +241,19 @@ function initMPRToolGroup(extensionManager, toolGroupService, commandsManager) {
   const { Enums } = utilityModule.exports;
   const tools = createTools({ commandsManager, utilityModule });
 
-  // Remove WindowLevel from active tools to replace with Crosshairs
+  // Remove WindowLevel and secondary Zoom from active tools in MPR:
+  // Primary = Crosshairs, Secondary (RMB) = Ez3D-i DentalWindowLevel, Zoom via Ctrl+Wheel / +/- / 2-finger touch.
   tools.active = tools.active.filter(tool => tool.toolName !== 'WindowLevel');
+  tools.active = tools.active.map(tool =>
+    tool.toolName === 'Zoom' ? { ...tool, bindings: [{ numTouchPoints: 2 }] } : tool
+  );
   tools.passive.push({ toolName: 'DentalImplant' });
 
   tools.active.push(
+    {
+      toolName: 'DentalWindowLevel',
+      bindings: [{ mouseButton: Enums.MouseBindings.Secondary }],
+    },
     {
       toolName: 'Crosshairs',
       bindings: [{ mouseButton: Enums.MouseBindings.Primary }],
@@ -285,12 +292,7 @@ function initMPRToolGroup(extensionManager, toolGroupService, commandsManager) {
     }
   );
 
-  tools.active.push({
-    toolName: 'VerticalScaleOverlay',
-    bindings: [],
-  });
-
-  // Focal point dot is now drawn by VerticalScaleOverlayTool directly
+  // Focal point dot is drawn by DentalCrosshairsTool directly
 
   tools.passive.push(
     ...['Length', 'Angle', 'DentalLength2D', 'DentalLength3D', 'DentalAngle2D', 'DentalAngle3D', 'DentalTapeLine', 'DentalTapeCurve', 'DentalCanal']

@@ -135,5 +135,27 @@ module.exports = function(source) {
             imageFrame.pixelData = new TypedArray(pd);
         }`);
   }
+  if (file.endsWith('/@cornerstonejs/dicom-image-loader/dist/esm/imageLoader/createImage.js')) {
+    source = replace(source,
+      "    const canvas = document.createElement('canvas');\n    const imageFrame = getImageFrame(imageId);",
+      "    const imageFrame = getImageFrame(imageId);\n    const needsCanvas = isColorImageFn(imageFrame.photometricInterpretation) || (transferSyntax === '1.2.840.10008.1.2.4.50' && imageFrame.bitsAllocated === 8 && (imageFrame.samplesPerPixel === 3 || imageFrame.samplesPerPixel === 4));\n    let canvas = needsCanvas ? document.createElement('canvas') : undefined;");
+    source = replace(source,
+      "                const typedArray = arrayBuffer\n                    ? new TypedArrayConstructor(arrayBuffer, offset, length)\n                    : new TypedArrayConstructor(imageFrame.pixelData);",
+      "                const pd = imageFrame.pixelData;\n                const typedArray = arrayBuffer\n                    ? new TypedArrayConstructor(arrayBuffer, offset, length)\n                    : (pd instanceof TypedArrayConstructor && pd.buffer instanceof ArrayBuffer && pd.byteOffset === 0 && pd.byteLength === pd.buffer.byteLength)\n                        ? pd\n                        : new TypedArrayConstructor(pd);");
+    return replace(source,
+      "                if (isColorConversionRequired(imageFrame)) {\n                    canvas.height = imageFrame.rows;",
+      "                if (isColorConversionRequired(imageFrame)) {\n                    canvas ||= document.createElement('canvas');\n                    canvas.height = imageFrame.rows;");
+  }
+  if (file.endsWith('/@cornerstonejs/dicom-image-loader/dist/esm/shared/decoders/decodeHTJ2K.js')) {
+    source = replace(source,
+      "    const decoder = new local.codec.HTJ2KDecoder();\n",
+      "    const decoder = new local.codec.HTJ2KDecoder();\n    try {\n");
+    source = replace(source,
+      "    const imageFrame = new Uint8Array(decodedBufferInWASM.length);\n    imageFrame.set(decodedBufferInWASM);\n",
+      "");
+    return replace(source,
+      "        ...encodedImageInfo,\n    };\n}",
+      "        ...encodedImageInfo,\n    };\n    } finally {\n        decoder.delete();\n    }\n}");
+  }
   return source;
 };

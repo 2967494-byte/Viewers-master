@@ -7,6 +7,7 @@ import CustomizableViewportOverlay from './CustomizableViewportOverlay';
 import ViewportOrientationMarkers from './ViewportOrientationMarkers';
 import ViewportImageSliceLoadingIndicator from './ViewportImageSliceLoadingIndicator';
 import installCrosshairSlabControls from '../../utils/crosshairSlabControls';
+import installCtrlWheelZoom from '../../utils/ctrlWheelZoom';
 import installViewportImageFilter from '../../utils/viewportImageFilter';
 
 function CornerstoneOverlays(props: withAppTypes) {
@@ -24,6 +25,13 @@ function CornerstoneOverlays(props: withAppTypes) {
   }, [element]);
 
   useEffect(() => {
+    if (!element) return;
+    return installCtrlWheelZoom(element, () => {
+      servicesManager.services.viewportGridService?.setActiveViewportId?.(viewportId);
+    });
+  }, [element, servicesManager, viewportId]);
+
+  useEffect(() => {
     if (element) return installViewportImageFilter(element);
   }, [element]);
 
@@ -39,12 +47,10 @@ function CornerstoneOverlays(props: withAppTypes) {
         ? 'без сглаживания между вокселями'
         : `шаг по Z ${step.toFixed(2).replace('.', ',')} мм` : null);
     };
-    element.addEventListener(Enums.Events.IMAGE_RENDERED, update);
     element.addEventListener(Enums.Events.VOLUME_VIEWPORT_NEW_VOLUME, update);
     document.addEventListener('orbital:volume-display-mode', update);
     update();
     return () => {
-      element.removeEventListener(Enums.Events.IMAGE_RENDERED, update);
       element.removeEventListener(Enums.Events.VOLUME_VIEWPORT_NEW_VOLUME, update);
       document.removeEventListener('orbital:volume-display-mode', update);
     };

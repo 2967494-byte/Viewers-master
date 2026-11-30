@@ -31,6 +31,7 @@ import interleaveCenterLoader from './utils/interleaveCenterLoader';
 import nthLoader from './utils/nthLoader';
 import { installLargeVolumeTextureSupport } from './utils/largeVolumeTexture';
 import { installCpuViewportSafety } from './utils/cpuViewportSafety';
+import { installDecodeWorkerLifecycle } from './utils/releaseDecodeWorkers';
 import { gpuStartupProfile } from './utils/gpuStartupProfile';
 import { getRenderingPreference } from '@ohif/core/src/constants/orbitalRendering';
 import { getAutomaticGpuProfile } from '@ohif/core/src/constants/orbitalGpuProfile';
@@ -223,6 +224,7 @@ export default async function init({
   };
 
   initWADOImageLoader(userAuthenticationService, appConfig, extensionManager);
+  installDecodeWorkerLifecycle();
 
   /* Measurement Service */
   this.measurementServiceSource = connectToolsToMeasurementService({

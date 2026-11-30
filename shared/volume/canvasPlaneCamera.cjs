@@ -8,11 +8,11 @@ const dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
 const unit=a=>{const n=Math.hypot(...a);if(!Number.isFinite(n)||n<1e-9)throw Error('Invalid Canvas MPR camera');return a.map(v=>v/n);};
 const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
 function installCanvasPlaneCamera(viewport){
-  if(!viewport.useCPURendering)return ()=>{};
-  if(viewport.reapplySourceCamera)return ()=>{};
+  if(!viewport.useCPURendering)return null;
+  if(viewport.reapplySourceCamera)return null;
   const original={getCamera:viewport.getCamera,setCamera:viewport.setCamera,worldToCanvas:viewport.worldToCanvas,canvasToWorld:viewport.canvasToWorld};
   const initial=original.getCamera.call(viewport);
-  if(!initial?.focalPoint||!initial.viewPlaneNormal)return ()=>{};
+  if(!initial?.focalPoint||!initial.viewPlaneNormal)return null;
   let camera=clone(initial);
   camera.viewPlaneNormal=unit(camera.viewPlaneNormal);
   camera.position=camera.focalPoint.map((v,i)=>v+camera.viewPlaneNormal[i]*Math.max(100,2*camera.parallelScale));

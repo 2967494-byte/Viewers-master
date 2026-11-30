@@ -6,7 +6,10 @@ export const VIEWER_BACKEND_KEY = 'orbital:web-viewer-backend:v1';
 let selected: ViewerBackend = 'gpu';
 let switching = false;
 let launchUrl: string | null = null;
+let launchAt = 0;
 export const STUDY_BACKEND_KEY='orbital:web-study-backends:v2';
+export const WEB_CPU_CANVAS2D_KEY='orbital:web-cpu-canvas2d:v1';
+export const SESSION_CANVAS2D_KEY='orbital:web-cpu-canvas2d';
 export const GPU_INFLIGHT_KEY='orbital:web-gpu-inflight:v1';
 const TTL=24*60*60*1000;
 const INFLIGHT_HEARTBEAT_MS=1500;
@@ -15,17 +18,31 @@ const INFLIGHT_MAX_AGE_MS=30*60*1000;
 let studyKey:string|null=null, runtimeConfig:any=null, volumeSupported=true;
 let inflightTimer:ReturnType<typeof setInterval>|null=null, inflightStudyKey:string|null=null, inflightListenersBound=false;
 const cpuWorkers = () => (typeof navigator === 'undefined' ? 1 : getOrbitalCpuDecodeBudget().decoders);
+function readRememberedMap(storageKey:string,maxAge=TTL,now=Date.now()){
+  try{const data=JSON.parse(localStorage.getItem(storageKey)||'{}');
+    return Object.fromEntries(Object.entries(data).filter(([k,v])=>/^[a-f0-9]{64}$/.test(k)&&typeof v==='number'&&v>now-maxAge&&v<=now));
+  }catch{return {};}
+}
+function writeRememberedEntry(storageKey:string,key:string,enabled:boolean,limit=32){
+  try{
+    const entries=readRememberedMap(storageKey);
+    if(enabled)entries[key]=Date.now();else delete entries[key];
+    localStorage.setItem(storageKey,JSON.stringify(Object.fromEntries(Object.entries(entries).sort((a,b)=>Number(b[1])-Number(a[1])).slice(0,limit))));
+  }catch(_error){}
+}
+const rememberedStudies=()=>readRememberedMap(STUDY_BACKEND_KEY);
+const rememberedCanvas2d=()=>readRememberedMap(WEB_CPU_CANVAS2D_KEY);
+function shouldForceCanvas2d(){
+  try{if(new URL(location.href).searchParams.get('viewerCanvas')==='2d')return true;}catch{}
+  try{if(sessionStorage.getItem(SESSION_CANVAS2D_KEY)==='1')return true;}catch{}
+  return Boolean(studyKey&&rememberedCanvas2d()[studyKey]);
+}
 const applyCpu=(config:any)=>{
   if(!config)return;
   config.desktopPreparedVolume={enabled:true,backend:'web-cpu'};
   config.maxNumberOfWebWorkers=cpuWorkers();config.showCPUFallbackMessage=false;
-  config.useCPURendering=!volumeSupported;
+  config.useCPURendering=!volumeSupported||shouldForceCanvas2d();
 };
-function rememberedStudies(){
-  try{const data=JSON.parse(localStorage.getItem(STUDY_BACKEND_KEY)||'{}');
-    return Object.fromEntries(Object.entries(data).filter(([k,v])=>/^[a-f0-9]{64}$/.test(k)&&typeof v==='number'&&v>Date.now()-TTL&&v<=Date.now()));
-  }catch{return {};}
-}
 function readInflight(now=Date.now()){
   try{const data=JSON.parse(localStorage.getItem(GPU_INFLIGHT_KEY)||'{}');
     return Object.fromEntries(Object.entries(data).filter(([k,v])=>/^[a-f0-9]{64}$/.test(k)&&typeof v==='number'&&v>now-INFLIGHT_MAX_AGE_MS&&v<=now));
@@ -87,7 +104,7 @@ export async function activateStudyBackend(identity:string){
       saveViewerBackend('cpu','previous-gpu-oom');
     }
   }
-  if(selected==='gpu'&&studyKey&&rememberedStudies()[studyKey]){
+  if((selected==='gpu'&&studyKey&&rememberedStudies()[studyKey])||selected==='cpu'){
     selected='cpu';applyCpu(runtimeConfig);if((window as any).config)applyCpu((window as any).config);
   }
   return selected;
@@ -100,9 +117,16 @@ export const isWebCpuMode = () => selected === 'cpu';
 export const getViewerBackend = () => selected;
 export const isViewerBackendSwitching = () => switching;
 export function rememberViewerLaunch(url: string | null = location.href) {
-  if (url === null) { launchUrl = null; return; }
+  if (url === null) { launchUrl = null; launchAt = 0; return; }
   const parsed = new URL(url, location.href);
-  if (parsed.origin === location.origin && /\/v\/[^/]+\/?$/.test(parsed.pathname)) launchUrl = parsed.href;
+  if (parsed.origin === location.origin && /\/v\/[^/]+\/?$/.test(parsed.pathname)) {
+    if (launchUrl !== parsed.href || !launchAt) launchAt = Date.now();
+    launchUrl = parsed.href;
+  }
+}
+export function canReloadViewerLaunch(maxAgeMs = 95000) {
+  if (!launchUrl) return true;
+  return launchAt > 0 && Date.now() - launchAt < maxAgeMs;
 }
 /** Capability and explicit launch routing; no global failure preference. */
 export function configureViewerBackend(config: any, support: { supported: boolean }, force?: ViewerBackend) {
@@ -116,13 +140,19 @@ export function configureViewerBackend(config: any, support: { supported: boolea
   if (selected === 'cpu') applyCpu(config);
   return selected;
 }
+export function saveWebCpuCanvas2d(reason = 'web-cpu-context-lost') {
+  if (studyKey) writeRememberedEntry(WEB_CPU_CANVAS2D_KEY, studyKey, true);
+  try { sessionStorage.setItem(SESSION_CANVAS2D_KEY, '1'); } catch {}
+  recordViewerEvent('mode', { value: 'compatibility', code: 20021 });
+  try { sessionStorage.setItem('orbital:web-backend-reason', reason.slice(0, 80)); } catch {}
+}
 export function saveViewerBackend(mode: ViewerBackend, reason: string) {
   if (!['cpu', 'gpu'].includes(mode)) return;
-  if(studyKey)try{
-    const entries=rememberedStudies();
-    if(mode==='cpu')entries[studyKey]=Date.now();else delete entries[studyKey];
-    localStorage.setItem(STUDY_BACKEND_KEY,JSON.stringify(Object.fromEntries(Object.entries(entries).sort((a,b)=>Number(b[1])-Number(a[1])).slice(0,32))));
-  }catch(_error){}
+  if(studyKey) writeRememberedEntry(STUDY_BACKEND_KEY, studyKey, mode === 'cpu');
+  if (mode === 'gpu') {
+    if (studyKey) writeRememberedEntry(WEB_CPU_CANVAS2D_KEY, studyKey, false);
+    try { sessionStorage.removeItem(SESSION_CANVAS2D_KEY); } catch {}
+  }
   // Keep the deployed telemetry schema compatible; code 20020 denotes a
   // backend choice, distinct from a change in the GPU detail profile.
   recordViewerEvent('mode', { value: mode === 'cpu' ? 'compatibility' : 'auto', code: 20020 });
@@ -132,6 +162,11 @@ export function saveViewerBackend(mode: ViewerBackend, reason: string) {
  * decoder workers and GL contexts before the replacement study is loaded. */
 export function switchViewerBackend(mode: ViewerBackend, reason = 'manual') {
   if (switching || mode === selected) return false;
+  if (mode === 'cpu' && launchUrl && !canReloadViewerLaunch()) {
+    clearGpuStudyInflight();
+    saveViewerBackend('cpu', reason);
+    return false;
+  }
   switching = true;
   clearGpuStudyInflight();
   saveViewerBackend(mode, reason);

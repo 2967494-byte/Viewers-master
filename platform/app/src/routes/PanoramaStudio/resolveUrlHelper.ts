@@ -1,3 +1,7 @@
+export function isManualPanoramaRequested(search: string): boolean {
+  return new URLSearchParams(search || '').get('manual') === '1';
+}
+
 export function resolvePanoramaEditorUrl(config: any, token: string): string {
   const encodedToken = encodeURIComponent(token);
   const configured = config?.viewerIntegration?.panoResolveUrl;

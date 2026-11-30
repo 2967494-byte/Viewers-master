@@ -9,9 +9,13 @@ const DICOMFileLoader = new (class extends FileLoader {
   }
 
   getDataset(image, imageId) {
-    const dicomData = dcmjs.data.DicomMessage.readFile(image);
+    const dicomData = dcmjs.data.DicomMessage.readFile(image, {
+      untilTag: '7FE00010',
+      includeUntilTagValue: false,
+    });
 
     const dataset = dcmjs.data.DicomMetaDictionary.naturalizeDataset(dicomData.dict);
+    delete dataset.PixelData;
 
     dataset.url = imageId;
 

@@ -9,7 +9,7 @@
     try{
       const wm:any=(core as any).getWebWorkerManager?.();
       const reg=wm?.workerRegistry?.dicomImageLoader;
-      if(reg&&!reg.processing&&(!Array.isArray(reg.loadCounters)||reg.loadCounters.every((c:number)=>!c))&&reg.workerFn&&Array.isArray(reg.instances)&&reg.instances.length<cpuBudget.decoders){
+      if(reg&&!reg.processing&&(!Array.isArray(reg.loadCounters)||reg.loadCounters.every((c:number)=>!c))&&reg.workerFn&&Array.isArray(reg.instances)&&(reg.instances.length<cpuBudget.decoders||reg.instances.some((i:any)=>i===null))){
         wm.terminate('dicomImageLoader');
         wm.registerWorker('dicomImageLoader',reg.workerFn,{maxWorkerInstances:cpuBudget.decoders,overwrite:true});
       }
@@ -110,6 +110,7 @@
       if(sliceError)throw sliceError;
       if(closed||signal.aborted){releaseSource();return;}
       preparation.ready();
+      setTimeout(()=>{try{const wm:any=(core as any).getWebWorkerManager?.();const reg=wm?.workerRegistry?.dicomImageLoader;if(reg&&!reg.processing&&(!Array.isArray(reg.loadCounters)||reg.loadCounters.every((c:number)=>!c)))wm.terminate('dicomImageLoader');}catch{}},2000);
       if(opened){
         backend.ready=true;
         for(const w of readyWaiters.splice(0))w.resolve();

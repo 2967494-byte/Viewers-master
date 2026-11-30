@@ -19,5 +19,17 @@ test('supports oblique rotation and exact screen/world round trip with zoom and 
 });
 test('reapplies display transform after raster replacement and removes only its own wrappers',()=>{
  const v=fixture(),original=v.getCamera,remove=installCanvasPlaneCamera(v);v.reapplySourceCamera();assert.equal(v.calls.length,1);remove();assert.equal(v.getCamera,original);assert.equal(v.reapplySourceCamera,undefined);
- const gpu={...fixture(),useCPURendering:false},before=gpu.getCamera;installCanvasPlaneCamera(gpu);assert.equal(gpu.getCamera,before);
+ const gpu={...fixture(),useCPURendering:false},before=gpu.getCamera;assert.equal(installCanvasPlaneCamera(gpu),null);assert.equal(gpu.getCamera,before);
+});
+test('returns null before setStack populates metadata/camera and installs once ready',()=>{
+ const base=fixture();
+ let ready=false;
+ const v={...base,getCamera(){return ready?base.getCamera():{};}};
+ assert.equal(installCanvasPlaneCamera(v),null);
+ assert.equal(v.reapplySourceCamera,undefined);
+ ready=true;
+ const remove=installCanvasPlaneCamera(v);
+ assert.equal(typeof remove,'function');
+ assert.equal(typeof v.reapplySourceCamera,'function');
+ remove();
 });

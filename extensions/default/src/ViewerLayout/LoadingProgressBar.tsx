@@ -38,7 +38,7 @@ export default function LoadingProgressBar() {
     };
     const update = () => {
       if (!total || cpuActive) return;
-      const loaded = expected.size ? [...seen].filter(id => expected.has(id)).length : seen.size;
+      const loaded = seen.size;
       publish(Math.min(100, Math.floor((loaded * 100) / total)), loaded >= total);
     };
     const applyCpuState = (detail: any) => {
@@ -79,6 +79,26 @@ export default function LoadingProgressBar() {
       const nextIdentities = new Set<string>(
         sets.map(ds => ds.displaySetInstanceUID || ds.SeriesInstanceUID)
       );
+      const nextExpectedList = sets.flatMap(
+        ds => ds.imageIds || ds.images?.map(image => image.imageId).filter(Boolean) || []
+      );
+      const nextTotal = Math.max(
+        nextExpectedList.length,
+        sets.reduce((sum, ds) => sum + (ds.numImageFrames || ds.images?.length || 0), 0)
+      );
+      const sameIdentities =
+        identities.size === nextIdentities.size &&
+        [...nextIdentities].every(id => identities.has(id));
+      if (
+        sameIdentities &&
+        nextTotal === total &&
+        nextExpectedList.length === expected.size &&
+        (nextExpectedList.length === 0 ||
+          (expected.has(nextExpectedList[0]) &&
+            expected.has(nextExpectedList[nextExpectedList.length - 1])))
+      ) {
+        return;
+      }
       const changedStudy =
         identities.size &&
         nextIdentities.size &&
@@ -90,17 +110,10 @@ export default function LoadingProgressBar() {
         if (getCpuPreparationDiagnostics()?.ui()?.state !== 'preparing') cpuActive = false;
       }
       identities = nextIdentities;
-      expected = new Set(
-        sets.flatMap(
-          ds => ds.imageIds || ds.images?.map(image => image.imageId).filter(Boolean) || []
-        )
-      );
+      expected = new Set(nextExpectedList);
       seen = new Set([...seen].filter(id => expected.has(id)));
       failed = new Set([...failed].filter(id => expected.has(id)));
-      total = Math.max(
-        expected.size,
-        sets.reduce((sum, ds) => sum + (ds.numImageFrames || ds.images?.length || 0), 0)
-      );
+      total = Math.max(expected.size, nextTotal);
       expected.forEach(id => {
         if (cache.getImage(id)) seen.add(id);
       });
@@ -121,6 +134,7 @@ export default function LoadingProgressBar() {
     };
     const volumeProgress = event => {
       if (cpuActive) return;
+      if (finished && event.type !== csEvents.IMAGE_VOLUME_LOADING_COMPLETED) return;
       const volume = cache.getVolume(event.detail?.volumeId);
       const ids = volume?.imageIds || [];
       // Prepared desktop frames have local cache IDs but refer to the same
@@ -131,15 +145,17 @@ export default function LoadingProgressBar() {
       if (ids.length && !expected.size) refreshSets();
       // A completion event also fires after failed frames. Only actual cached
       // pixels/full-resolution frames count; errors must never show green 100%.
-      ids.forEach((id, i) => {
-        const sourceId = sourceIds[i];
-        if (!expected.has(sourceId)) return;
-        if (cache.getImage(id) || volume?.cachedFrames?.[i] === Enums.ImageQualityStatus.FULL_RESOLUTION) {
-          seen.add(sourceId);
-          failed.delete(sourceId);
-        }
-      });
-      if (sourceIds.some(id => expected.has(id))) update();
+      if (seen.size < total || failed.size > 0) {
+        ids.forEach((id, i) => {
+          const sourceId = sourceIds[i];
+          if (!expected.has(sourceId)) return;
+          if (cache.getImage(id) || volume?.cachedFrames?.[i] === Enums.ImageQualityStatus.FULL_RESOLUTION) {
+            seen.add(sourceId);
+            failed.delete(sourceId);
+          }
+        });
+        if (sourceIds.some(id => expected.has(id))) update();
+      }
       if (event.type === csEvents.IMAGE_VOLUME_LOADING_COMPLETED && failed.size) getViewerOpenTracker()?.fail('slice-load-failed');
     };
     const imageFailed = event => {

@@ -2,11 +2,11 @@ import dcmjs from 'dcmjs';
 
 /** Stop before Pixel Data element; do not load pixel payload into memory (dcmjs option). */
 const READ_UNTIL_PIXEL_DATA = {
-  untilTag: '7fe00010',
+  untilTag: '7FE00010',
   includeUntilTagValue: false,
 };
 
-const INITIAL_CHUNK_SIZE = 512 * 1024; // 512 KiB
+const INITIAL_CHUNK_SIZE = 64 * 1024; // 64 KiB
 const MAX_CHUNK_SIZE = 8 * 1024 * 1024; // cap growth before jumping to full file
 
 /**
@@ -48,6 +48,7 @@ export async function readDicomMetadataFromFile(file) {
       }
 
       const dataset = dcmjs.data.DicomMetaDictionary.naturalizeDataset(dicomData.dict);
+      delete dataset.PixelData;
       dataset._meta = dcmjs.data.DicomMetaDictionary.namifyDataset(dicomData.meta);
       dataset.AvailableTransferSyntaxUID =
         dataset.AvailableTransferSyntaxUID || dataset._meta.TransferSyntaxUID?.Value?.[0];

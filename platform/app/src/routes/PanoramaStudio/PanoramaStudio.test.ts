@@ -10,7 +10,7 @@ jest.mock('../../utils/S3FileService', () => ({
 
 import { buildCurve, type Point3 } from '@ohif/extension-cornerstone/panorama';
 import { buildVolumeFromSlices, retryTransient } from './volumeLoader';
-import { resolvePanoramaEditorUrl } from './resolveUrlHelper';
+import { isManualPanoramaRequested, resolvePanoramaEditorUrl } from './resolveUrlHelper';
 import { computeExportDimensions, normalizeCropRect, renderPanoramaPixels } from './exportPanoramaPng';
 import {
   computeArchHandles,
@@ -48,6 +48,11 @@ describe('PanoramaStudio helpers', () => {
     ).toBe('https://admin.orbital3d.ru/panorama/editor/resolve/tok-1');
 
     expect(resolvePanoramaEditorUrl({}, 'tok-2')).toBe('/panorama/editor/resolve/tok-2');
+
+    expect(isManualPanoramaRequested('?manual=1')).toBe(true);
+    expect(isManualPanoramaRequested('?foo=bar&manual=1')).toBe(true);
+    expect(isManualPanoramaRequested('?manual=0')).toBe(false);
+    expect(isManualPanoramaRequested('')).toBe(false);
   });
 
   test('buildVolumeFromSlices handles reversed Z slice order and slope/intercept HU scaling', () => {

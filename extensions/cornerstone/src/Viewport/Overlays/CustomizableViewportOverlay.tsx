@@ -11,7 +11,7 @@ import { utils } from '@ohif/core';
 import { StackViewportData, VolumeViewportData } from '../../types/CornerstoneCacheService';
 
 import './CustomizableViewportOverlay.css';
-import { useViewportRendering } from '../../hooks';
+import isViewportBackgroundLight from './isViewportBackgroundLight';
 
 const EPSILON = 1e-4;
 const { formatPN } = utils;
@@ -70,7 +70,7 @@ function CustomizableViewportOverlay({
   const [voi, setVOI] = useState({ windowCenter: null, windowWidth: null });
   const [scale, setScale] = useState(1);
   const [annotationState, setAnnotationState] = useState(0);
-  const { isViewportBackgroundLight: isLight } = useViewportRendering(viewportId);
+  const isLight = isViewportBackgroundLight(cornerstoneViewportService, viewportId);
   const { imageIndex } = imageSliceData;
 
   // Historical usage defined the overlays as separate items due to lack of
@@ -124,7 +124,11 @@ function CustomizableViewportOverlay({
       const { lower, upper } = range;
       const { windowWidth, windowCenter } = utilities.windowLevel.toWindowLevel(lower, upper);
 
-      setVOI({ windowCenter, windowWidth });
+      setVOI(prev =>
+        prev.windowCenter === windowCenter && prev.windowWidth === windowWidth
+          ? prev
+          : { windowCenter, windowWidth }
+      );
     };
 
     element.addEventListener(Enums.Events.VOI_MODIFIED, updateVOI);
@@ -132,7 +136,7 @@ function CustomizableViewportOverlay({
     return () => {
       element.removeEventListener(Enums.Events.VOI_MODIFIED, updateVOI);
     };
-  }, [viewportId, viewportData, voi, element]);
+  }, [viewportId, viewportData, element]);
 
   const annotationModified = useCallback(evt => {
     if (evt.detail.annotation.metadata.toolName === UltrasoundPleuraBLineTool.toolName) {

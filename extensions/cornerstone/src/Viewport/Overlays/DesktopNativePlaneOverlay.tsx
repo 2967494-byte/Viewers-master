@@ -5,20 +5,25 @@ import CustomizableViewportOverlay from './CustomizableViewportOverlay';
 import ViewportOrientationMarkers from './ViewportOrientationMarkers';
 import installViewportImageFilter from '../../utils/viewportImageFilter';
 import installCrosshairSlabControls from '../../utils/crosshairSlabControls';
+import installCtrlWheelZoom from '../../utils/ctrlWheelZoom';
 import './DesktopNativePlaneOverlay.css';
 
 export default function DesktopNativePlaneOverlay({ viewportId, element, servicesManager, scrollbarHeight }) {
-  const [state, setState] = useState(null), [data, setData] = useState(null);
+  const [state, setState] = useState(() => getDesktopNativeState(viewportId)), [data, setData] = useState(null);
   useEffect(() => {
     if (!element) return;
     const service = servicesManager.services.cornerstoneViewportService;
-    let unbind, removeFilter, removeSlab;
+    let unbind, removeFilter, removeSlab, removeCtrlZoom;
     const changed = event => {
       if (event && event.viewportId !== viewportId) return;
       const viewportData = service.getViewportInfo(viewportId)?.getViewportData();
       if (!viewportData?.desktopNative) return;
+      if (!event && viewportData.desktopNativeReady === false) return;
       setData(viewportData);
-      unbind?.(); removeFilter?.(); removeSlab?.();
+      unbind?.(); removeFilter?.(); removeSlab?.(); removeCtrlZoom?.();
+      removeCtrlZoom = installCtrlWheelZoom(element, () => {
+        servicesManager.services.viewportGridService?.setActiveViewportId?.(viewportId);
+      });
       removeSlab = installCrosshairSlabControls(element, () => {
         const group = servicesManager.services.toolGroupService.getToolGroupForViewport(viewportId);
         return group?.getActivePrimaryMouseButtonTool() === 'Crosshairs' ? group.getToolInstance('Crosshairs') : undefined;
@@ -28,8 +33,9 @@ export default function DesktopNativePlaneOverlay({ viewportId, element, service
     };
     const subscription = service.subscribe(service.EVENTS.VIEWPORT_DATA_CHANGED, changed);
     const unsubscribe = subscribeDesktopNativeState(() => setState(getDesktopNativeState(viewportId)));
+    setState(getDesktopNativeState(viewportId));
     changed(null);
-    return () => { subscription.unsubscribe(); unsubscribe(); unbind?.(); removeFilter?.(); removeSlab?.(); };
+    return () => { subscription.unsubscribe(); unsubscribe(); unbind?.(); removeFilter?.(); removeSlab?.(); removeCtrlZoom?.(); };
   }, [viewportId, element, servicesManager]);
   if (state?.error && !state.hasImage) return <div className="desktop-native-error" role="alert">{state.error}</div>;
   if (viewportId === 'mpr-3d') return null;

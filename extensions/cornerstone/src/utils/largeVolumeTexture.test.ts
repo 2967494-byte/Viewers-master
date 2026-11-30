@@ -104,3 +104,9 @@ it('compacts small signed studies too, without publishing a speculative reduced-
   expect(volume.vtkOpenGLTexture.useHalfFloat()).toBe(true);
   expect(volume.orbitalDisplaySampling).toBeUndefined();
 });
+
+it('uses half-float in auto mode when R32F would exceed COMPACT_TEXTURE_BUDGET (768 MiB)', () => {
+  const { volume } = makeVolume([700, 700, 450]);
+  expect(configureLargeVolumeTexture(volume)).toBe(true);
+  expect(volume.vtkOpenGLTexture.useHalfFloat()).toBe(true);
+});

@@ -9,7 +9,8 @@ const replace = (s, a, b) => { if (!s.includes(a)) throw Error('Dual build ancho
 module.exports = function(source) {
   const file = this.resourcePath.replaceAll('\\', '/');
   if (file.endsWith('/App.tsx')) {
-    source = `import {configureViewerBackend,isWebCpuMode,rememberViewerLaunch,switchViewerBackend,isViewerBackendSwitching} from '${mode}';\n` + source;
+    source = `import {configureViewerBackend,isWebCpuMode,rememberViewerLaunch,saveWebCpuCanvas2d,switchViewerBackend,isViewerBackendSwitching} from '${mode}';\n` + source;
+    source = replace(source, "  getGraphicsError,\n  subscribeGraphicsError,\n} from '@ohif/core/src/constants/orbitalRendering';", "  getGraphicsError,\n  reportGraphicsError,\n  subscribeGraphicsError,\n} from '@ohif/core/src/constants/orbitalRendering';");
     source = replace(source, '      const support = checkVolumeRenderingSupport();', `      rememberViewerLaunch();
       const support = checkVolumeRenderingSupport();
       configureViewerBackend(config,support);
@@ -22,9 +23,16 @@ module.exports = function(source) {
       if (getGraphicsError() &&`);
     // Persist only mode/reason. Never store tokens, signed URLs or cloud grants.
     source = replace(source, '    const unsubscribe = subscribeGraphicsError', `    const contextLost = (event:any) => {
-      if(isWebCpuMode() || !(event.target instanceof HTMLCanvasElement))return;
+      if(isViewerBackendSwitching() || !(event.target instanceof HTMLCanvasElement) || event.target.closest?.('.web-cpu-skull-canvas'))return;
       getViewerOpenTracker()?.fail('context-lost');
-      switchViewerBackend('cpu','webgl-context-lost');
+      if(isWebCpuMode()){
+        saveWebCpuCanvas2d('web-cpu-context-lost');
+        reportGraphicsError('Браузер потерял доступ к видеокарте в режиме совместимости. Откройте исследование заново — оно запустится в безопасном режиме Canvas2D без WebGL.');
+        return;
+      }
+      if(!switchViewerBackend('cpu','webgl-context-lost')){
+        reportGraphicsError('Браузер потерял доступ к видеокарте. Режим совместимости (CPU) включён для этого снимка — вернитесь в кабинет и откройте исследование заново.');
+      }
     };
     document.addEventListener('webglcontextlost',contextLost,true);
     const unsubscribe = subscribeGraphicsError`);
@@ -43,7 +51,7 @@ module.exports = function(source) {
   if(file.endsWith('/useS3Loader.ts')) {
     source=`import {rememberViewerLaunch,activateStudyBackend,isWebCpuMode} from '${mode}';\n`+source;
     source=replace(source,'if (firstSeries?.length)', 'if (!isWebCpuMode() && firstSeries?.length)');
-    source=replace(source,'        registerOrbitalS3ImageLoader();', '        await activateStudyBackend(prefix+"|"+(options?.sourceVersion||""));\n        registerOrbitalS3ImageLoader();');
+    source=replace(source,'        registerOrbitalS3ImageLoader();', '        await activateStudyBackend(prefix+"|"+(options?.sourceVersion||""));\n        if((window as any).config?.useCPURendering)(window as any).cornerstone?.setUseCPURendering?.(true,false);\n        registerOrbitalS3ImageLoader();');
     return replace(source,'      setPatientReturnUrl(options?.patientReturnUrl || null);',`      if(!/\\/v\\/[^/]+\\/?$/.test(location.pathname))rememberViewerLaunch(null);
       setPatientReturnUrl(options?.patientReturnUrl || null);`);
   }
@@ -127,7 +135,21 @@ module.exports = function(source) {
     return replace(source,'sourceOpen && (show || editor)', 'sourceOpen && show');
   }
   if(file.endsWith('/viewerOpenTelemetry.ts')) {
-    source = replace(source, '      const volumeId = viewport.getVolumeId?.();', `      if((window as any).config?.desktopPreparedVolume?.backend==='web-cpu') {tracker?.frame(viewport.id);return result;}
+    source = replace(source, '      const volumeId = viewport.getVolumeId?.();', `      if((window as any).config?.desktopPreparedVolume?.backend==='web-cpu') {
+        const hasCanvas=viewport.canvas?.width>0&&viewport.canvas?.height>0;
+        const hasImage=viewport.useCPURendering
+          ?Boolean(viewport._cpuFallbackEnabledElement?.image)
+          :Boolean(viewport.getActor?.(viewport.id)||viewport._imageData);
+        let glLost=false;
+        if(!viewport.useCPURendering){
+          const idx=this.contextPool?.getContextIndexForViewport?.(viewport.id);
+          const gl=(idx!==undefined?this.contextPool?.getContextByIndex?.(idx)?.context:this.offscreenMultiRenderWindow)
+            ?.getOpenGLRenderWindow?.()?.get3DContext?.();
+          glLost=Boolean(gl?.isContextLost?.());
+        }
+        if(hasCanvas&&hasImage&&!glLost)tracker?.frame(viewport.id);
+        return result;
+      }
       const volumeId = viewport.getVolumeId?.();`);
     return source;
   }

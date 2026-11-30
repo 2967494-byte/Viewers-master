@@ -26,7 +26,7 @@ import {
   type PanoramaCropRect,
   type VoiRange,
 } from './exportPanoramaPng';
-import { resolvePanoramaEditorUrl } from './resolveUrlHelper';
+import { isManualPanoramaRequested, resolvePanoramaEditorUrl } from './resolveUrlHelper';
 import {
   computeArchHandles,
   computeThicknessEnvelope,
@@ -300,6 +300,17 @@ const PanoramaStudio: React.FC = () => {
           return;
         }
 
+        if (typeof window !== 'undefined' && isManualPanoramaRequested(window.location.search)) {
+          setVolume(loadedVol);
+          setSliceIndex(Math.floor(loadedVol.dimensions[2] / 2));
+          setArchEditMode('points');
+          setDrawingMode(true);
+          setCoverageWarning('Ручной режим: кликните точки вдоль зубного ряда на аксиальном срезе (минимум 3) и нажмите «Готово».');
+          setArchReady(true);
+          setInitialPanoDone(true);
+          return;
+        }
+
         // No saved arch yet — detect jaw arch automatically
         setLoadState({ text: 'Автопоиск зубной дуги…', percent: 85, error: null });
         setVolume(loadedVol);
@@ -330,6 +341,7 @@ const PanoramaStudio: React.FC = () => {
           setLoadState({ text: 'Построение панорамы… 0%', percent: 93, error: null });
         } catch (archErr: any) {
           if (controller.signal.aborted || archErr?.name === 'AbortError') return;
+          setArchEditMode('points');
           setDrawingMode(true);
           setCoverageWarning(archErr?.message || 'Автодуга не найдена — поставьте точки вручную.');
           setArchReady(true);
@@ -542,9 +554,14 @@ const PanoramaStudio: React.FC = () => {
       setPoints(drawingBackup.points);
       setCoverageWarning(drawingBackup.coverageWarning);
       setDrawingBackup(null);
+      setDrawingMode(false);
+    } else if (points.length < 3) {
+      setPoints([]);
+      setDrawingMode(true);
+    } else {
+      setDrawingMode(false);
     }
-    setDrawingMode(false);
-  }, [drawingBackup]);
+  }, [drawingBackup, points.length]);
 
   useEffect(() => {
     if (!drawingMode) return;
@@ -821,6 +838,8 @@ const PanoramaStudio: React.FC = () => {
                   if (drawingMode && points.length >= 3) {
                     e.preventDefault();
                     setDrawingBackup(null);
+                    setArchEditMode('points');
+                    setCoverageWarning('');
                     setDrawingMode(false);
                   }
                 }}
@@ -1073,6 +1092,8 @@ const PanoramaStudio: React.FC = () => {
                   disabled={points.length < 3}
                   onClick={() => {
                     setDrawingBackup(null);
+                    setArchEditMode('points');
+                    setCoverageWarning('');
                     setDrawingMode(false);
                   }}
                 >

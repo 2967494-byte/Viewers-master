@@ -179,6 +179,32 @@ export default class DentalCrosshairsTool extends CrosshairsTool {
           : 'Линия: сдвиг · цветной маркер: толщина · фиолетовый маркер: поворот';
         helper.setNodeTouched(hash);
       }
+      const focalWorld =
+        current.data?.centerPointWorld ||
+        current.data?.handles?.toolCenter ||
+        this.toolCenter ||
+        enabledElement.viewport.getCamera?.()?.focalPoint;
+      if (focalWorld && helper && enabledElement.viewport?.worldToCanvas) {
+        try {
+          const canvasPos = enabledElement.viewport.worldToCanvas(focalWorld);
+          if (canvasPos && Number.isFinite(canvasPos[0]) && Number.isFinite(canvasPos[1])) {
+            const focalHash = `${current.annotationUID}::focalPointDot`;
+            let dot = helper.getSvgNode(focalHash);
+            if (!dot) {
+              dot = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+              dot.setAttribute('id', focalHash);
+              dot.setAttribute('r', '1');
+              dot.setAttribute('fill', '#d5dbe3');
+              helper.appendNode(dot, focalHash);
+            }
+            dot.setAttribute('cx', String(canvasPos[0]));
+            dot.setAttribute('cy', String(canvasPos[1]));
+            helper.setNodeTouched(focalHash);
+          }
+        } catch {
+          // Ignore conversion errors during teardown or unready frames.
+        }
+      }
       return result;
     };
   }

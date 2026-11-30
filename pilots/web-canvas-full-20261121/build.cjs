@@ -9,7 +9,7 @@ const original = path.join(repo,'platform/app/dist');
 config.output.path = output; config.devtool = false;
 config.optimization = { ...config.optimization, minimize: process.env.CPU_TEST_FAST !== '1' };
 config.plugins = config.plugins.filter(p => p.constructor.name !== 'InjectManifest').map(p => p.constructor.name !== 'CopyPlugin' ? p : new CopyPlugin({patterns:p.patterns.map(pattern => typeof pattern.to === 'string' && path.resolve(pattern.to).startsWith(original) ? { ...pattern, to: path.join(output, path.relative(original,path.resolve(pattern.to))) } : pattern)}));
-config.module.rules.unshift({test:/(desktopNativePlanes\.ts|OHIFCornerstoneViewport\.tsx|ImplantEditor\.tsx|commandsModule\.ts|RenderingModeControl\.tsx|filesToStudies\.js|decodeJPEG2000\.js|decodeImageFrameWorker\.js|setPixelDataType\.js)$/, enforce:'pre', use:[{loader:path.join(__dirname,'integration-loader.cjs')}]});
+config.module.rules.unshift({test:/(desktopNativePlanes\.ts|OHIFCornerstoneViewport\.tsx|ImplantEditor\.tsx|commandsModule\.ts|RenderingModeControl\.tsx|filesToStudies\.js|decodeJPEG2000\.js|decodeHTJ2K\.js|decodeImageFrameWorker\.js|setPixelDataType\.js|createImage\.js)$/, enforce:'pre', use:[{loader:path.join(__dirname,'integration-loader.cjs')}]});
 webpack(config, async (error, stats) => {
   if(error || stats.hasErrors()) { console.error(error || stats.toString({all:false, errors:true})); process.exitCode = 1; return; }
   console.log(stats.toString({all:false, hash:true, timings:true, errors:true, warnings:true}));

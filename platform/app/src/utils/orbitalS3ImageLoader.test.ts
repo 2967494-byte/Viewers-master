@@ -104,6 +104,19 @@ it('keeps the source for multiframe volume consumers', async () => {
   request.decache();expect(decache).toHaveBeenCalledTimes(1);
 });
 
+it.each(['1.2.840.10008.1.2', '1.2.840.10008.1.2.4.201'])('drops single-frame volume source for transfer syntax %s', async ts => {
+  const load = (imageLoader.registerImageLoader as jest.Mock).mock.calls[0][1], decache = jest.fn();
+  const pixels = new Int16Array([1, 2]);
+  const image = { imageId: '', data: { string: tag => tag === 'x00020010' ? ts : '1', byteArray: new Uint8Array(64) }, getPixelData: () => pixels };
+  (s3FileService.getObjectAsBlob as jest.Mock).mockResolvedValue(new Blob(['volume']));
+  (dicomImageLoader.wadouri.loadImage as jest.Mock).mockReturnValue({ promise: Promise.resolve(image), decache });
+  const request = load(orbitalS3ImageId(`hot/ts-${ts}.dcm`), { additionalDetails: { volumeId: 'volume:3' } });
+  const result = await request.promise;
+  expect(result.data).toBeUndefined();
+  expect(decache).toHaveBeenCalledTimes(1);
+  request.decache();
+});
+
 it('aborts an active transfer on study exit and does not start a late decoder', async () => {
   const load = (imageLoader.registerImageLoader as jest.Mock).mock.calls[0][1];
   let finish: (value: Blob) => void;

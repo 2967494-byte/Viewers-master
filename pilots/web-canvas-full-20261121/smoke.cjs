@@ -4,7 +4,7 @@ const base=process.env.CPU_TEST_URL||'http://127.0.0.1:5183/test/';
 const study=process.argv[2]||'C:/Users/Matvey/Downloads/appt_69562_daf9b6db2ca3/УРМАНОВА Е О ОТКР РОТ/Data';
 const out=path.resolve(__dirname,'../../tmp/web-cpu-full-test');fs.mkdirSync(out,{recursive:true});
 (async()=>{
- const browser=await chromium.launch({headless:true,args:['--use-angle=d3d11','--disable-vulkan']});
+ const browser=await chromium.launch({headless:true,args:process.platform==='win32'?['--use-angle=d3d11','--disable-vulkan']:process.platform==='darwin'?['--use-gl=angle','--use-angle=metal']:[]});
  const page=await browser.newPage({viewport:{width:1440,height:1000}}),errors=[];
   if(process.env.CPU_TEST_MEMORY==='4')await page.addInitScript(()=>{
     Object.defineProperty(navigator,'deviceMemory',{get:()=>4});Object.defineProperty(navigator,'hardwareConcurrency',{get:()=>2});
@@ -136,7 +136,8 @@ const out=path.resolve(__dirname,'../../tmp/web-cpu-full-test');fs.mkdirSync(out
   await page.locator('[data-cy="return-to-work-list"]').click();
   await page.locator('input[type=file]').first().waitFor({state:'attached'});
   await page.evaluate(()=>{delete window.__orbitalWebCpu;});
-  const second='C:/Users/Matvey/Downloads/appt_69561_6cdd00e5c1d5/УРМАНОВА Е О ЗАКР РОТ/Data';
+  const defaultSecond='C:/Users/Matvey/Downloads/appt_69561_6cdd00e5c1d5/УРМАНОВА Е О ЗАКР РОТ/Data';
+  const second=process.argv[3]||(fs.existsSync(defaultSecond)?defaultSecond:study);
   const secondFiles=fs.readdirSync(second).filter(n=>/\.dcm$/i.test(n)).map(n=>path.join(second,n));
   await page.locator('input[type=file]').first().setInputFiles(secondFiles);
   await page.waitForFunction(()=>window.__orbitalWebCpu?.report?.().events.some(e=>e.type==='ready'),null,{timeout:180000});
