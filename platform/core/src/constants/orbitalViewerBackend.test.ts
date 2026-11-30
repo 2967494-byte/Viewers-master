@@ -1,7 +1,18 @@
-import {configureViewerBackend,getViewerBackend,saveViewerBackend,activateStudyBackend,VIEWER_BACKEND_KEY,STUDY_BACKEND_KEY} from './orbitalViewerBackend';
+import {
+  configureViewerBackend,
+  getViewerBackend,
+  saveViewerBackend,
+  activateStudyBackend,
+  markGpuStudyInflight,
+  clearGpuStudyInflight,
+  VIEWER_BACKEND_KEY,
+  STUDY_BACKEND_KEY,
+  GPU_INFLIGHT_KEY,
+} from './orbitalViewerBackend';
 jest.mock('./orbitalViewerDiagnostics',()=>({recordViewerEvent:jest.fn()}));
 beforeAll(()=>{Object.defineProperty(global,'crypto',{value:require('crypto').webcrypto,configurable:true});global.TextEncoder=require('util').TextEncoder;});
-beforeEach(()=>{localStorage.clear();sessionStorage.clear();history.replaceState(null,'','/');});
+beforeEach(()=>{clearGpuStudyInflight();localStorage.clear();sessionStorage.clear();history.replaceState(null,'','/');});
+afterEach(()=>{clearGpuStudyInflight();});
 it('keeps ordinary GPU and ignores former global CPU preference',()=>{
  localStorage.setItem(VIEWER_BACKEND_KEY,'cpu');const config:any={s3:{compressedOnly:true}};
  configureViewerBackend(config,{supported:true});expect(getViewerBackend()).toBe('gpu');expect(config.desktopPreparedVolume).toBeUndefined();expect(config.s3.compressedOnly).toBe(true);
@@ -45,4 +56,35 @@ it('scales CPU decoder workers conservatively by memory and core count',()=>{
   if(prevMem)Object.defineProperty(navigator,'deviceMemory',prevMem);else delete (navigator as any).deviceMemory;
   if(prevCpu)Object.defineProperty(navigator,'hardwareConcurrency',prevCpu);else delete (navigator as any).hardwareConcurrency;
  }
+});
+
+it('promotes a stale unfinished GPU study load to cpu after an OOM tab kill and ignores fresh/settled ones', async () => {
+  const config: any = {};
+  configureViewerBackend(config, { supported: true });
+  await activateStudyBackend('big-study|v1');
+  markGpuStudyInflight(Date.now() - 6000);
+  expect(JSON.parse(localStorage.getItem(GPU_INFLIGHT_KEY) || '{}')).not.toEqual({});
+
+  // Fresh concurrent load (< 5000ms) stays on gpu
+  configureViewerBackend(config, { supported: true });
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('fresh-study|v1'));
+  const freshKey = Array.from(new Uint8Array(digest), v => v.toString(16).padStart(2, '0')).join('');
+  localStorage.setItem(GPU_INFLIGHT_KEY, JSON.stringify({ [freshKey]: Date.now() - 1000 }));
+  await activateStudyBackend('fresh-study|v1');
+  expect(getViewerBackend()).toBe('gpu');
+
+  // Settled event clears inflight entry so next opening stays on gpu
+  markGpuStudyInflight(Date.now() - 10000);
+  window.dispatchEvent(new Event('orbital:gpu-study-settled'));
+  expect(JSON.parse(localStorage.getItem(GPU_INFLIGHT_KEY) || '{}')[freshKey]).toBeUndefined();
+
+  // Stale (>= 5000ms) inflight entry promotes next opening to cpu and clears inflight marker
+  const bigDigest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('big-study|v1'));
+  const bigKey = Array.from(new Uint8Array(bigDigest), v => v.toString(16).padStart(2, '0')).join('');
+  configureViewerBackend(config, { supported: true });
+  localStorage.setItem(GPU_INFLIGHT_KEY, JSON.stringify({ [bigKey]: Date.now() - 6000 }));
+  await activateStudyBackend('big-study|v1');
+  expect(getViewerBackend()).toBe('cpu');
+  expect(config.desktopPreparedVolume.backend).toBe('web-cpu');
+  expect(JSON.parse(localStorage.getItem(GPU_INFLIGHT_KEY) || '{}')[bigKey]).toBeUndefined();
 });

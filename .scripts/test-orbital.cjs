@@ -28,7 +28,7 @@ add('extensions/cornerstone/src/utils/guardImageFilterPass.test.ts');
 for (const name of ['DentalCrosshairsTool', 'dentalCrosshairHandles', 'DentalImplantTool', 'DentalMeasurementTools', 'dentalGeometry', 'implantGeometry']) {
   add(`extensions/cornerstone/src/tools/${name}.test.ts`);
 }
-for (const name of ['dentalToolControls', 'crosshairSlabControls', 'viewportImageFilter', 'implantDragPriority', 'intersectVolumePlane', 'mprFocusLayout', 'largeVolumeTexture', 'adaptiveVolumeTexture', 'graphicsContextRecovery', 'adaptiveVolumeRecovery', 'automaticGpuProfile', 'gpuStartupProfile', 'gpuDiagnosticProfile', 'gpuEngineDiagnostics', 'hiddenPanoramaRenderGuard', 'viewerOpenTelemetry', 'viewerDiagnostics', 'zoomMprViewport', 'preserveMprResize']) {
+for (const name of ['dentalToolControls', 'crosshairSlabControls', 'viewportImageFilter', 'implantDragPriority', 'intersectVolumePlane', 'mprFocusLayout', 'largeVolumeTexture', 'adaptiveVolumeTexture', 'graphicsContextRecovery', 'adaptiveVolumeRecovery', 'automaticGpuProfile', 'gpuStartupProfile', 'gpuDiagnosticProfile', 'gpuEngineDiagnostics', 'hiddenPanoramaRenderGuard', 'viewerOpenTelemetry', 'viewerDiagnostics', 'webCpuPreflight', 'zoomMprViewport', 'preserveMprResize']) {
   add(`extensions/cornerstone/src/utils/${name}.test.ts`);
 }
 add('extensions/cornerstone/src/Viewport/Overlays/VolumeSliceIndicator.test.ts');

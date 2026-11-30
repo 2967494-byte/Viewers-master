@@ -7,10 +7,16 @@ let selected: ViewerBackend = 'gpu';
 let switching = false;
 let launchUrl: string | null = null;
 export const STUDY_BACKEND_KEY='orbital:web-study-backends:v2';
+export const GPU_INFLIGHT_KEY='orbital:web-gpu-inflight:v1';
 const TTL=24*60*60*1000;
+const INFLIGHT_HEARTBEAT_MS=1500;
+const INFLIGHT_STALE_MS=5000;
+const INFLIGHT_MAX_AGE_MS=30*60*1000;
 let studyKey:string|null=null, runtimeConfig:any=null, volumeSupported=true;
+let inflightTimer:ReturnType<typeof setInterval>|null=null, inflightStudyKey:string|null=null, inflightListenersBound=false;
 const cpuWorkers = () => (typeof navigator === 'undefined' ? 1 : getOrbitalCpuDecodeBudget().decoders);
 const applyCpu=(config:any)=>{
+  if(!config)return;
   config.desktopPreparedVolume={enabled:true,backend:'web-cpu'};
   config.maxNumberOfWebWorkers=cpuWorkers();config.showCPUFallbackMessage=false;
   config.useCPURendering=!volumeSupported;
@@ -20,12 +26,67 @@ function rememberedStudies(){
     return Object.fromEntries(Object.entries(data).filter(([k,v])=>/^[a-f0-9]{64}$/.test(k)&&typeof v==='number'&&v>Date.now()-TTL&&v<=Date.now()));
   }catch{return {};}
 }
+function readInflight(now=Date.now()){
+  try{const data=JSON.parse(localStorage.getItem(GPU_INFLIGHT_KEY)||'{}');
+    return Object.fromEntries(Object.entries(data).filter(([k,v])=>/^[a-f0-9]{64}$/.test(k)&&typeof v==='number'&&v>now-INFLIGHT_MAX_AGE_MS&&v<=now));
+  }catch{return {};}
+}
+function writeInflightEntry(key:string,at:number){
+  try{
+    const entries=readInflight(at);
+    entries[key]=at;
+    localStorage.setItem(GPU_INFLIGHT_KEY,JSON.stringify(Object.fromEntries(Object.entries(entries).sort((a,b)=>Number(b[1])-Number(a[1])).slice(0,16))));
+  }catch(_error){}
+}
+export function clearGpuStudyInflight(targetKey:string|null=inflightStudyKey){
+  if(inflightTimer!==null&&(!targetKey||targetKey===inflightStudyKey)){
+    clearInterval(inflightTimer);inflightTimer=null;
+  }
+  if(!targetKey||targetKey===inflightStudyKey)inflightStudyKey=null;
+  if(!targetKey)return;
+  try{
+    const entries=readInflight();
+    if(targetKey in entries){
+      delete entries[targetKey];
+      localStorage.setItem(GPU_INFLIGHT_KEY,JSON.stringify(entries));
+    }
+  }catch(_error){}
+}
+function bindInflightListeners(){
+  if(inflightListenersBound||typeof window==='undefined'||typeof window.addEventListener!=='function')return;
+  inflightListenersBound=true;
+  const clear=()=>clearGpuStudyInflight();
+  for(const ev of ['pagehide','beforeunload','orbital:release-study-resources','orbital:viewer-backend-switch','orbital:gpu-study-settled']){
+    window.addEventListener(ev,clear);
+  }
+}
+/** Record an active GPU load heartbeat so a sudden OOM tab kill promotes to web-cpu on retry. */
+export function markGpuStudyInflight(now=Date.now()){
+  if(selected!=='gpu'||!studyKey||switching)return;
+  bindInflightListeners();
+  const key=studyKey;
+  if(inflightTimer!==null){clearInterval(inflightTimer);inflightTimer=null;}
+  inflightStudyKey=key;
+  writeInflightEntry(key,now);
+  inflightTimer=setInterval(()=>{
+    if(selected!=='gpu'||switching||inflightStudyKey!==key){clearGpuStudyInflight(key);return;}
+    writeInflightEntry(key,Date.now());
+  },INFLIGHT_HEARTBEAT_MS);
+}
 /** Scope to the source revision, never to a patient name or access token. */
 export async function activateStudyBackend(identity:string){
+  clearGpuStudyInflight();
   studyKey=null;
   try{const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(identity));
     studyKey=Array.from(new Uint8Array(hash),v=>v.toString(16).padStart(2,'0')).join('');
   }catch(_error){} // Storage/hashing failure must not stop opening a study.
+  if(selected==='gpu'&&studyKey){
+    const inflightAt=readInflight()[studyKey];
+    if(typeof inflightAt==='number'&&Date.now()-inflightAt>=INFLIGHT_STALE_MS){
+      clearGpuStudyInflight(studyKey);
+      saveViewerBackend('cpu','previous-gpu-oom');
+    }
+  }
   if(selected==='gpu'&&studyKey&&rememberedStudies()[studyKey]){
     selected='cpu';applyCpu(runtimeConfig);if((window as any).config)applyCpu((window as any).config);
   }
@@ -45,6 +106,7 @@ export function rememberViewerLaunch(url: string | null = location.href) {
 }
 /** Capability and explicit launch routing; no global failure preference. */
 export function configureViewerBackend(config: any, support: { supported: boolean }, force?: ViewerBackend) {
+  clearGpuStudyInflight();
   runtimeConfig=config;volumeSupported=support.supported;studyKey=null;switching=false;
   // Migrate the former global preference: one failed study must not penalize all others.
   for(const kind of ['localStorage','sessionStorage'])try{window[kind].removeItem(VIEWER_BACKEND_KEY);}catch(_error){}
@@ -71,6 +133,7 @@ export function saveViewerBackend(mode: ViewerBackend, reason: string) {
 export function switchViewerBackend(mode: ViewerBackend, reason = 'manual') {
   if (switching || mode === selected) return false;
   switching = true;
+  clearGpuStudyInflight();
   saveViewerBackend(mode, reason);
   // Normal loaders reject their outstanding promises when leaving the study.
   // Suppress only those expected aborts during this terminal navigation; real

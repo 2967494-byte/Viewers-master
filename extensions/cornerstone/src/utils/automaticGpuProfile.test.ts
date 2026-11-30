@@ -14,10 +14,30 @@ it.each([laptop, { renderer: 'ANGLE (Intel(R) HD Graphics 4000 Direct3D11)' },
   });
 
 it.each(['Intel(R) UHD Graphics 620', 'Intel(R) Iris Xe Graphics', 'Intel(R) HD Graphics 530',
-  'Intel(R) HD Graphics 5000', 'AMD Radeon RX 6600', desktop.renderer, '', 'WebKit WebGL']) (
-  'does not classify a modern or masked adapter as obsolete: %s', renderer => {
-    expect(chooseGpuProfile({ renderer, deviceMemory: 8 }).budgetBytes).toBe(Infinity);
+  'Intel(R) HD Graphics 5000']) (
+  'does not classify modern integrated Intel adapters as obsolete on 16+ GB: %s', renderer => {
+    expect(chooseGpuProfile({ renderer, deviceMemory: 16 })).toEqual({ budgetBytes: Infinity, reason: 'desktop' });
+    expect(chooseGpuProfile({ renderer })).toEqual({ budgetBytes: Infinity, reason: 'desktop' });
   });
+
+it.each(['AMD Radeon RX 6600', 'Intel(R) Arc(TM) A770 Graphics', desktop.renderer, '', 'WebKit WebGL']) (
+  'keeps discrete or masked adapters unbounded on 8 GB: %s', renderer => {
+    expect(chooseGpuProfile({ renderer, deviceMemory: 8 })).toEqual({ budgetBytes: Infinity, reason: 'desktop' });
+  });
+
+it.each([
+  'ANGLE (Intel, Intel(R) UHD Graphics (0x00004626) Direct3D11 vs_5_0 ps_5_0, D3D11)',
+  'Intel(R) UHD Graphics 620',
+  'Intel(R) Iris Xe Graphics',
+  'AMD Radeon(TM) Vega 8 Graphics',
+  'AMD Radeon (TM) Graphics',
+])('caps shared-RAM integrated GPUs to 256 MiB on <= 8 GB RAM without expanding on study size: %s', renderer => {
+  for (const deviceMemory of [4, 8]) {
+    expect(chooseGpuProfile({ renderer, deviceMemory })).toEqual({ budgetBytes: 256 * MiB, reason: 'integrated-memory' });
+    initializeAutomaticGpuProfile({ renderer, deviceMemory });
+    expect(fitAutomaticGpuProfile(512 * MiB, 768 * MiB)).toEqual({ budgetBytes: 256 * MiB, reason: 'integrated-memory' });
+  }
+});
 
 it('uses memory/mobile hints conservatively and tolerates unavailable hints', () => {
   expect(chooseGpuProfile({ mobile: true }).budgetBytes).toBe(256 * MiB);

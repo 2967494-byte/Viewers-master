@@ -6,6 +6,11 @@ import { ViewerDiagnostics, getViewerDiagnostics, setViewerDiagnostics, recordVi
 import { startDiagnosticRuntime } from './orbitalDiagnosticRuntime';
 
 export const MPR_TELEMETRY_IDS = ['mpr-coronal', 'mpr-sagittal', 'mpr-axial'];
+const notifySettled = () => {
+  if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+    window.dispatchEvent(new Event('orbital:gpu-study-settled'));
+  }
+};
 export type OpenSnapshot = {
   sequence: number; status: 'loading' | 'ready' | 'error' | 'interrupted'; elapsedMs: number;
   firstSliceMs: number | null; readyMs: number | null; errorCode: string | null;
@@ -58,6 +63,7 @@ export class ViewerOpenTracker {
     this.update({ rendered: [...this.confirmed] }, false);
     if (MPR_TELEMETRY_IDS.every(id => this.confirmed.has(id))) {
       recordViewerEvent('ready');
+      notifySettled();
       this.update({ status: 'ready', readyMs: elapsed, errorCode: null,
         readyMode: this.state.requestedMode, readyBudgetMiB: this.state.budgetMiB, ...this.readyBeforeRecovery });
     }
@@ -72,9 +78,13 @@ export class ViewerOpenTracker {
   }
   fail(code: string, httpStatus?: number) {
     recordViewerEvent('error', { value: code, code: httpStatus });
+    notifySettled();
     this.update({ status: 'error', errorCode: code });
   }
-  close() { if (this.state.status === 'loading') this.update({ status: 'interrupted' }); }
+  close() {
+    notifySettled();
+    if (this.state.status === 'loading') this.update({ status: 'interrupted' });
+  }
 }
 
 let active: ViewerOpenTracker | null = null;

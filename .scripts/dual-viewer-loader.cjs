@@ -60,10 +60,11 @@ module.exports = function(source) {
     return source + '\nexport default function RenderingModeControl(){return isWebCpuMode()?<CpuRenderingModeControl/>:<NormalRenderingModeControl/>;}\n';
   }
   if(file.endsWith('/CornerstoneCacheService.ts')) {
-    source = `import { preflightWebVolume } from '../../utils/webCpuPreflight';\n` + source;
+    source = `import { preflightWebVolume } from '../../utils/webCpuPreflight';\nimport { markGpuStudyInflight } from '${mode}';\n` + source;
     source = replace(source, '    if (isDesktopNativePlanes()) {', `    if(!isDesktopNativePlanes() && displaySets.length===1 && preflightWebVolume(this._getCornerstoneStackImageIds(displaySets[0],dataSource))) {
       throw new DOMException('Переключаем на CPU','AbortError');
     }
+    if (!isDesktopNativePlanes()) markGpuStudyInflight();
     if (isDesktopNativePlanes()) {`);
     return source;
   }

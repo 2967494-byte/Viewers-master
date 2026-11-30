@@ -17,6 +17,19 @@ const readRecovery = () => {
   catch { return null; }
 };
 
+/** Detect shared-system-memory integrated Intel/AMD GPUs (excludes discrete Intel Arc and AMD RX/Pro/VII). */
+export function isIntegratedSharedGpu(renderer: string): boolean {
+  if (!renderer) return false;
+  if (/\bIntel\b/i.test(renderer) && !/\bArc\b/i.test(renderer)) {
+    return true;
+  }
+  return (
+    /\b(?:AMD|Radeon)\b/i.test(renderer) &&
+    !/\b(?:RX\s*\d|Radeon\s+Pro|VII\b|W\d{4}|FirePro)\b/i.test(renderer) &&
+    /\b(?:Radeon\s*\(TM\)\s*(?:Graphics|Vega|R[2-7]\b)|Vega\s*(?:[3-9]|1[01])\b)/i.test(renderer)
+  );
+}
+
 /** Hints, not a VRAM measurement. Hidden/unknown adapters are not treated as obsolete. */
 export function chooseGpuProfile(device: GpuDevice): GpuProfile {
   const renderer = device.renderer || '';
@@ -32,6 +45,9 @@ export function chooseGpuProfile(device: GpuDevice): GpuProfile {
   }
   if (device.mobile) return { budgetBytes: MINIMUM_TEXTURE_BUDGET, reason: 'mobile' };
   if (ram > 0 && ram <= 2) return { budgetBytes: MINIMUM_TEXTURE_BUDGET, reason: 'low-memory' };
+  if (ram > 0 && ram <= 8 && isIntegratedSharedGpu(renderer)) {
+    return { budgetBytes: MINIMUM_TEXTURE_BUDGET, reason: 'integrated-memory' };
+  }
   if (ram > 0 && ram <= 4) return { budgetBytes: MINIMUM_TEXTURE_BUDGET, reason: 'limited-memory' };
   return { budgetBytes: Infinity, reason: 'desktop' };
 }
