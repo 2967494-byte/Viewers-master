@@ -156,12 +156,12 @@ scope.onmessage = async ({ data: { id, kind, payload } }) => {
       const version = ++volumeVersion, original = geometry.dimensions;
       // This optional display buffer is independent of the original MPR data.
       const limit = payload.maxBytes || 64 * 1024 ** 2;
-      if (payload.original && original.reduce((n,d)=>n*d,4) > 2 * 1024 ** 3) throw Error('Исходная 3D-модель требует более 2 ГиБ дополнительного буфера. Выберите ограниченный бюджет 3D. Исходные MPR-срезы сохраняются.');
+      if (payload.original && original.reduce((n,d)=>n*d,2) > 2 * 1024 ** 3) throw Error('Исходная 3D-модель требует более 2 ГиБ дополнительного буфера. Выберите ограниченный бюджет 3D. Исходные MPR-срезы сохраняются.');
       let factor = 1;
-      while (!payload.original && original.reduce((n, d) => n * Math.max(2, Math.ceil(d / factor)), 4) > limit) factor++;
+      while (!payload.original && original.reduce((n, d) => n * Math.max(2, Math.ceil(d / factor)), 2) > limit) factor++;
       const dimensions = original.map(d => Math.max(2, Math.ceil(d / factor)));
       const strides = original.map((d, i) => (d - 1) / (dimensions[i] - 1));
-      const values = new Float32Array(dimensions.reduce((n, d) => n * d, 1));
+      const values = new Int16Array(dimensions.reduce((n, d) => n * d, 1));
       const sample = brickVolume ? brickSampler(geometry, brickVolume) : cpuSampler(geometry, frames), m = geometry.indexToWorld;
       let at = 0;
       for (let z = 0; z < dimensions[2]; z++) {
@@ -172,7 +172,7 @@ scope.onmessage = async ({ data: { id, kind, payload } }) => {
           for (let x = 0; x < dimensions[0]; x++) {
             const i = x * strides[0];
             const value = sample(m[0]*i+m[4]*j+m[8]*k+m[12], m[1]*i+m[5]*j+m[9]*k+m[13], m[2]*i+m[6]*j+m[10]*k+m[14]);
-            values[at++] = Number.isFinite(value) ? value : -32768;
+            values[at++] = Number.isFinite(value) ? Math.max(-32768, Math.min(32767, Math.round(value))) : -32768;
           }
         }
         scope.postMessage({ id, progress: Math.round((z + 1) * 100 / dimensions[2]) });

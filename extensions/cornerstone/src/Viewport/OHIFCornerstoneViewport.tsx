@@ -18,13 +18,11 @@ import MprFocusButton from './MprFocusButton';
 import ImplantEditor from '../components/ImplantLibrary/ImplantEditor';
 import { MPR_VIEWPORT_IDS } from '../utils/mprFocusLayout';
 import MprZoomButtons from './MprZoomButtons';
-import CinePlayer from '../components/CinePlayer';
 import type { Types } from '@ohif/core';
 
 import OHIFViewportActionCorners from '../components/OHIFViewportActionCorners';
 import { getViewportPresentations } from '../utils/presentations/getViewportPresentations';
 import { useSynchronizersStore } from '../stores/useSynchronizersStore';
-import ActiveViewportBehavior from '../utils/ActiveViewportBehavior';
 import { WITH_NAVIGATION } from '../services/ViewportService/CornerstoneViewportService';
 
 const STACK = 'stack';
@@ -372,15 +370,6 @@ const OHIFCornerstoneViewport = React.memo(
           {!nativePlanes && MPR_VIEWPORT_IDS.includes(viewportId) && <ImplantEditor element={enabledVPElement} />}
           {viewportId === 'mpr-3d' && <AutomaticPanoramaPane element={enabledVPElement}
             getNativeContext={nativePlanes ? getDesktopNativeDentalRaster : undefined} />}
-          <CinePlayer
-            enabledVPElement={enabledVPElement}
-            viewportId={viewportId}
-            servicesManager={servicesManager}
-          />
-          <ActiveViewportBehavior
-            viewportId={viewportId}
-            servicesManager={servicesManager}
-          />
         </div>
         {/* top offset of 24px to account for ViewportActionCorners. */}
         <div className="absolute top-[24px] w-full">

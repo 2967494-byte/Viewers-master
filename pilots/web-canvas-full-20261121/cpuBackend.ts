@@ -97,7 +97,7 @@ export async function openWebCpuBackend(imageIds: string[], displaySet: any, sig
     if ((window as any).__orbitalWebCpu?.report === backend.report) delete (window as any).__orbitalWebCpu;
     mark('closed');
   };
-  const backend = { manifest, geometry: g, request, close, ready: false, loadedSlices: 0, userInFlight: 0, bgTickMs: 0, lastBgBurstMs: 0, hasSlice: (index: number) => loadedSet.has(index), record: mark,inFlight:0,diagnosticRunning:false,getQueueState:null as any,
+  const backend = { manifest, geometry: g, request, close, ready: false, loadedSlices: 0, userInFlight: 0, bgTickMs: 0, lastBgBurstMs: 0, getComputeMode: () => computeMode, hasSlice: (index: number) => loadedSet.has(index), record: mark,inFlight:0,diagnosticRunning:false,getQueueState:null as any,
     nowMs:()=>performance.now()-start,
     isIsolation:()=>isolatedSagittal,
     waitCurved:()=>closed?Promise.reject(new DOMException('Cancelled','AbortError')):(!isolatedSagittal&&backend.ready)?Promise.resolve():new Promise((resolve,reject)=>{
@@ -141,7 +141,7 @@ export async function openWebCpuBackend(imageIds: string[], displaySet: any, sig
         workerTransportAndSchedulingMs:c?rounded(Math.max(0,roundTrip-c.durationMs)):null,
         gpuInitMs:rounded(c?.gpuInitMs||0),cpuPath:c?.cpuPath||null,cpuCacheHit:Boolean(c?.cpuCacheHit),cpuTiming:c?.cpuTiming||null,transport:c?.transport||null,packing:c?.packing||null,cache:c?.cache||null,
         stages:c?.stages?Object.fromEntries(Object.entries(c.stages).map(([k,v])=>[k,rounded(v as number)])):null,
-        tiles:c?.tiles||0,uploadedBytes:c?.uploadedBytes||0,outputBytes:result.pixels.byteLength,reason:c?.reason});
+        tiles:c?.tiles||0,uploadedBytes:c?.uploadedBytes||0,outputBytes:result.pixels.byteLength,interactivePreview:Boolean(input.__interactivePreview),reason:c?.reason});
       if (!input.curved && result.calculation) {lastPlane=result.calculation;window.dispatchEvent(new CustomEvent('orbital:mpr-calculation',{detail:lastPlane}));} return result;},
     report: () => ({ version: 9, diagnosticBuild:'cpu-isolation-v9', backend: 'web-cpu-direct-with-optional-gpu', computeMode, gpuCacheEnabled, firstOpenMs, lastPlane,isolatedSagittal,diagnosticSuppressed,curvedWaiting:curvedWaiters.length,diagnosticRuns:diagnosticRuns.slice(), budgetMiB: budget/mib, sourceMiB: series.estimatedBytes/mib,
       performance:{counts:{...counts},recentCalculations:trace.slice(),recentPresentations:presentations.slice(),mainThreadLongTasks:longTasks.slice(),memorySamples:memorySamples.slice(),loadingTotals:{...loadingTotals},loadingBatches:loadingBatches.slice(),

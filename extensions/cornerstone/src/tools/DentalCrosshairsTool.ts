@@ -14,6 +14,7 @@ const finitePoint = point => point?.length === 3 && point.every(Number.isFinite)
 export default class DentalCrosshairsTool extends CrosshairsTool {
   static toolName = CrosshairsTool.toolName;
   private hoverPoints = new WeakMap<HTMLElement, { point: number[]; signature: string }>();
+  private hoverRenderFrames = new WeakMap<HTMLElement, number>();
 
   constructor(...args: ConstructorParameters<typeof CrosshairsTool>) {
     super(...args);
@@ -292,9 +293,25 @@ export default class DentalCrosshairsTool extends CrosshairsTool {
     const previous = previousHover?.signature || '';
     if (point) this.hoverPoints.set(element, { point, signature });
     else this.hoverPoints.delete(element);
+    const pendingFrame = this.hoverRenderFrames.get(element);
+    if (!point && pendingFrame && typeof cancelAnimationFrame === 'function') {
+      cancelAnimationFrame(pendingFrame);
+      this.hoverRenderFrames.delete(element);
+    }
     if (signature !== previous || (signature && point && previousHover &&
-      Math.hypot(point[0] - previousHover.point[0], point[1] - previousHover.point[1]) > 0.1))
-      toolUtilities.triggerAnnotationRender(element);
+      Math.hypot(point[0] - previousHover.point[0], point[1] - previousHover.point[1]) >= 2)) {
+      if (typeof requestAnimationFrame === 'function') {
+        if (!this.hoverRenderFrames.has(element)) {
+          const id = requestAnimationFrame(() => {
+            this.hoverRenderFrames.delete(element);
+            toolUtilities.triggerAnnotationRender(element);
+          });
+          this.hoverRenderFrames.set(element, id);
+        }
+      } else {
+        toolUtilities.triggerAnnotationRender(element);
+      }
+    }
   }
 
   getSlabWheelTarget(element, point) {

@@ -10,7 +10,10 @@ export default function VolumeSliceIndicator({ element, sourceViewportId }) {
   const axesVisible = useAxesVisibility();
   const pathRef = useRef<SVGPathElement>(null);
   useEffect(() => {
-    if (!element || !sourceViewportId) return;
+    if (!element || !sourceViewportId || !axesVisible) {
+      pathRef.current?.setAttribute('d', '');
+      return;
+    }
     let frame = 0;
     const update = () => {
       frame = 0;
@@ -62,7 +65,7 @@ export default function VolumeSliceIndicator({ element, sourceViewportId }) {
       resize.disconnect();
       cancelAnimationFrame(frame);
     };
-  }, [element, sourceViewportId]);
+  }, [element, sourceViewportId, axesVisible]);
   if (!sourceViewportId) return null;
   return (
     <svg

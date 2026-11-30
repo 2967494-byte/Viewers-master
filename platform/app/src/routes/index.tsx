@@ -3,12 +3,7 @@ import { Routes, Route, Link, useNavigate, Navigate } from 'react-router-dom';
 import { ErrorBoundary } from '@ohif/ui-next';
 
 // Route Components
-import DataSourceWrapper from './DataSourceWrapper';
-import WorkList from './WorkList';
-import Local from './Local';
-import Debug from './Debug';
 import TokenViewer from './TokenViewer';
-import PanoramaStudio from './PanoramaStudio/PanoramaStudio';
 import NotFound from './NotFound';
 import buildModeRoutes from './buildModeRoutes';
 import PrivateRoute from './PrivateRoute';
@@ -16,6 +11,14 @@ import PropTypes from 'prop-types';
 import { routerBasename } from '../utils/publicUrl';
 import { useAppConfig } from '@state';
 import { history } from '../utils/history';
+
+const LazyLocal = React.lazy(() => import('./Local'));
+const LazyDebug = React.lazy(() => import('./Debug'));
+const LazyPanoramaStudio = React.lazy(() => import('./PanoramaStudio/PanoramaStudio'));
+
+const LocalDefaultRoute = props => <LazyLocal modePath="segmentation/dicomlocal" {...props} />;
+const LocalWorklistRoute = props => <LazyLocal modePath="" {...props} />;
+const LocalBasicRoute = props => <LazyLocal modePath="viewer/dicomlocal" {...props} />;
 
 const NotFoundServer = ({
   message = 'Unable to query for studies at this time. Check your data source configuration or network connection',
@@ -69,15 +72,15 @@ const bakedInRoutes = [
   },
   {
     path: `/debug`,
-    children: Debug,
+    children: LazyDebug,
   },
   {
     path: `/local`,
-    children: Local.bind(null, { modePath: '' }), // navigate to the worklist
+    children: LocalWorklistRoute,
   },
   {
     path: `/localbasic`,
-    children: Local.bind(null, { modePath: 'viewer/dicomlocal' }),
+    children: LocalBasicRoute,
   },
   {
     path: `/v/:token`,
@@ -85,7 +88,7 @@ const bakedInRoutes = [
   },
   {
     path: `/pano/:token`,
-    children: PanoramaStudio,
+    children: LazyPanoramaStudio,
   },
 ];
 
@@ -132,7 +135,7 @@ const createRoutes = ({
   // Make Local File Upload the default route
   const WorkListRoute = {
     path: '/',
-    children: Local.bind(null, { modePath: 'segmentation/dicomlocal' }),
+    children: LocalDefaultRoute,
     private: false,
   };
 
@@ -158,14 +161,16 @@ const createRoutes = ({
         context={`Route ${route.path}`}
         showErrorDetails={showErrorDetails}
       >
-        <route.children
-          {...rest}
-          {...route.props}
-          route={route}
-          servicesManager={servicesManager}
-          extensionManager={extensionManager}
-          hotkeysManager={hotkeysManager}
-        />
+        <React.Suspense fallback={null}>
+          <route.children
+            {...rest}
+            {...route.props}
+            route={route}
+            servicesManager={servicesManager}
+            extensionManager={extensionManager}
+            hotkeysManager={hotkeysManager}
+          />
+        </React.Suspense>
       </ErrorBoundary>
     );
   }

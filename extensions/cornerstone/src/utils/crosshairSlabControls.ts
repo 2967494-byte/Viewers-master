@@ -18,8 +18,12 @@ export default function installCrosshairSlabControls(element: HTMLElement, resol
   let press: { tool: any; target: any; x: number; y: number; dragged: boolean; intercept: boolean;
     mouseDown?: MouseEvent; mouseUp?: MouseEvent };
   const consumedEvents = new WeakSet<Event>();
+  let cachedRect: DOMRect | null = null;
+  const invalidateRect = () => {
+    cachedRect = null;
+  };
   const canvasPoint = (event: MouseEvent) => {
-    const rect = element.getBoundingClientRect();
+    const rect = cachedRect || (cachedRect = element.getBoundingClientRect());
     return [event.clientX - rect.left, event.clientY - rect.top];
   };
   const interactive = event => getAxesVisible() && !event.ctrlKey && !event.altKey &&
@@ -102,16 +106,24 @@ export default function installCrosshairSlabControls(element: HTMLElement, resol
     }
   };
   const leave = () => {
+    invalidateRect();
     wheelTarget = undefined; press = undefined;
     hoverTool?.updateDentalHover?.(element, null);
     hoverTool = undefined;
   };
+  const resizeObserver = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(invalidateRect) : null;
+  resizeObserver?.observe(element);
+  if (typeof window !== 'undefined') {
+    window.addEventListener('resize', invalidateRect, { passive: true });
+    window.addEventListener('scroll', invalidateRect, { capture: true, passive: true });
+  }
   element.addEventListener('wheel', wheel, { capture: true, passive: false });
   element.addEventListener('pointerdown', down, true);
   element.addEventListener('mousedown', mouseDown, true);
   element.addEventListener('mouseup', mouseUp, true);
   element.addEventListener('pointermove', move, true);
   element.addEventListener('click', click, true);
+  element.addEventListener('pointerenter', invalidateRect);
   element.addEventListener('pointerleave', leave);
   element.addEventListener('pointercancel', leave);
   const delayedEvents = [ToolEnums.Events.MOUSE_DOWN, ToolEnums.Events.MOUSE_DOWN_ACTIVATE,
@@ -119,12 +131,18 @@ export default function installCrosshairSlabControls(element: HTMLElement, resol
   delayedEvents.forEach(name => element.addEventListener(name, delayedMouseEvent, true));
   return () => {
     leave();
+    resizeObserver?.disconnect();
+    if (typeof window !== 'undefined') {
+      window.removeEventListener('resize', invalidateRect);
+      window.removeEventListener('scroll', invalidateRect, true);
+    }
     element.removeEventListener('wheel', wheel, true);
     element.removeEventListener('pointerdown', down, true);
     element.removeEventListener('mousedown', mouseDown, true);
     element.removeEventListener('mouseup', mouseUp, true);
     element.removeEventListener('pointermove', move, true);
     element.removeEventListener('click', click, true);
+    element.removeEventListener('pointerenter', invalidateRect);
     element.removeEventListener('pointerleave', leave);
     element.removeEventListener('pointercancel', leave);
     delayedEvents.forEach(name => element.removeEventListener(name, delayedMouseEvent, true));

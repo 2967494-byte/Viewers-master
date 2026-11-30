@@ -13,13 +13,19 @@ class CineService extends PubSubService {
     },
   };
 
-  serviceImplementation = {};
+  serviceImplementation: any = {
+    _getState: () => ({ isCineEnabled: false, cines: {} }),
+    _setCine: () => {},
+    _setIsCineEnabled: () => {},
+    _playClip: () => {},
+    _stopClip: () => {},
+    _getSyncedViewports: () => [],
+  };
   startedClips = new Map();
   closedViewports = new Set();
 
   constructor() {
     super(CineService.EVENTS);
-    this.serviceImplementation = {};
   }
 
   public getState() {

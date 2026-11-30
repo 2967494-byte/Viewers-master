@@ -20,7 +20,6 @@ import {
   NotificationProvider,
   ViewportGridProvider,
   DialogProvider,
-  CineProvider,
   TooltipProvider,
   Modal as ModalNext,
   ManagedDialog,
@@ -34,7 +33,6 @@ import { AppConfigProvider } from '@state';
 import createRoutes from './routes';
 import appInit from './appInit.js';
 import OpenIdConnectRoutes from './utils/OpenIdConnectRoutes';
-import { ShepherdJourneyProvider } from 'react-shepherd';
 import './App.css';
 import GraphicsRecoveryBoundary from './components/GraphicsRecoveryBoundary';
 import StudyLoadingScreen from './components/StudyLoadingScreen/StudyLoadingScreen';
@@ -157,7 +155,6 @@ function App({
     uiModalService,
     uiViewportDialogService,
     viewportGridService,
-    cineService,
     userAuthenticationService,
     uiNotificationService,
     customizationService,
@@ -172,12 +169,10 @@ function App({
     [ViewportRefsProvider],
     [ViewportGridProvider, { service: viewportGridService }],
     [ViewportDialogProvider, { service: uiViewportDialogService }],
-    [CineProvider, { service: cineService }],
     [NotificationProvider, { service: uiNotificationService }],
     [TooltipProvider],
     [DialogProvider, { service: uiDialogService, dialog: ManagedDialog }],
     [ModalProvider, { service: uiModalService, modal: ModalNext }],
-    [ShepherdJourneyProvider],
   ];
 
   // Loop through and register each of the service providers registered with the ServiceProvidersManager.

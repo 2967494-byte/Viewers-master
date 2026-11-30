@@ -37,15 +37,6 @@ function createTools({ utilityModule, commandsManager }) {
         },
       },
       */
-      {
-        toolName: 'LabelmapSlicePropagation',
-      },
-      {
-        toolName: 'MarkerLabelmap',
-      },
-      {
-        toolName: 'RegionSegmentPlus',
-      },
       /*
       {
         toolName: 'CircularEraser',
@@ -120,9 +111,6 @@ function createTools({ utilityModule, commandsManager }) {
         configuration: {
           sourceViewportId: '',
         },
-      },
-      {
-        toolName: 'SegmentBidirectional',
       },
       /*
       {
@@ -219,9 +207,7 @@ function createTools({ utilityModule, commandsManager }) {
     disabled: [{ toolName: 'ReferenceLines' }, { toolName: 'AdvancedMagnify' }],
   };
 
-  const updatedTools = commandsManager.run('initializeSegmentLabelTool', { tools });
-
-  return updatedTools;
+  return tools;
 }
 
 function initDefaultToolGroup(extensionManager, toolGroupService, commandsManager, toolGroupId) {

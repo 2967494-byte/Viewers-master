@@ -18,6 +18,10 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
     {name:'mip',width:255,height:249,origin:[-5,7,30],u:[.6,.1,.08],v:[-.12,.5,.1],normalStep:[.1,-.2,.5],slab:7,projection:'max'},
     {name:'min',width:255,height:249,origin:[-5,7,30],u:[.6,.1,.08],v:[-.12,.5,.1],normalStep:[.1,-.2,.5],slab:7,projection:'min'},
     {name:'boundary',width:165,height:165,origin:[-2,-2,159],u:[1,0,0],v:[0,1,0],slab:1},
+    {name:'direct-slab-axial-max',width:165,height:165,origin:[-2,-2,80],u:[1,0,0],v:[0,1,0],normalStep:[0,0,1],slab:17,projection:'max'},
+    {name:'direct-slab-coronal-max-even',width:165,height:165,origin:[-2,80.375,161],u:[1,0,0],v:[0,0,-1],normalStep:[0,1,0],slab:16,projection:'max'},
+    {name:'direct-slab-coronal-mean',width:165,height:165,origin:[161,80,-2],u:[-1,0,0],v:[0,0,1],normalStep:[0,1,0],slab:15,projection:'mean'},
+    {name:'direct-slab-sagittal-min',width:165,height:165,origin:[80.25,161,161],u:[0,-1,0],v:[0,0,-1],normalStep:[1,0,0],slab:17,projection:'min'},
    ];
    for(const [ua,va] of [[0,1],[0,2],[1,0],[1,2],[2,0],[2,1]])for(const sign of [-1,1]){
     const u=[0,0,0],v=[0,0,0];u[ua]=sign;v[va]=-sign;
@@ -72,7 +76,8 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
   console.log(JSON.stringify(report,null,2));
   fs.mkdirSync(path.resolve(__dirname,'../../tmp/web-cpu-hybrid-test'),{recursive:true});fs.writeFileSync(path.resolve(__dirname,'../../tmp/web-cpu-hybrid-test/kernel-comparison.json'),JSON.stringify(report,null,2));
   for(const r of report.results){assert.equal(r.cpuDiff.mask,0,r.name+' CPU mask');assert(r.cpuDiff.max<.005,r.name+' CPU values '+r.cpuDiff.max);assert.equal(r.gpu.mode,'gpu',r.name+': '+r.gpu.reason);assert.equal(r.gpuDiff.mask,0,r.name+' GPU mask');assert(r.gpuDiff.max<.5,r.name+' GPU values '+r.gpuDiff.max);}
-  for(const r of report.results.filter(x=>x.name.startsWith('direct-'))){assert.equal(r.cpu.cpuPath,'direct-orthogonal');assert(r.cpu.cpuTiming.activeMs>=0);}
+  for(const r of report.results.filter(x=>x.name.startsWith('direct-')&&!x.name.startsWith('direct-slab-'))){assert.equal(r.cpu.cpuPath,'direct-orthogonal');assert(r.cpu.cpuTiming.activeMs>=0);}
+  for(const r of report.results.filter(x=>x.name.startsWith('direct-slab-'))){assert.equal(r.cpu.cpuPath,'direct-orthogonal-slab');assert(r.cpu.cpuTiming.activeMs>=0);}
   assert.equal(report.results[0].cpu.cpuPath,'trilinear');
   assert.equal(report.released.gpu.textureBytes,0);assert.equal(report.released.gpu.cache.residentBytes,0);assert(report.stats.gpu.peakTextureBytes<64*1024**2+8192);assert.equal(report.thick.mode,'cpu');assert.equal(report.afterThick.mode,'gpu');
   for(const r of report.results){assert.equal(r.warmDiff.mask,0);assert(r.warmDiff.max<.5);assert.equal(r.gpuWarm.uploadedBytes,0,r.name+' warm upload');assert(r.gpuWarm.cache.hits>0);}

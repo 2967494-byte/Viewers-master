@@ -29,6 +29,13 @@ function createLatestPlaneQueue({calculate,close=async()=>{},maxKeys=3,priority=
       if(activeKey===key&&onCancel)try{onCancel(key);}catch{}
       const result=new Promise((resolve,reject)=>pending.set(key,{input,resolve,reject,version}));void drain();return result;
     },
+    cancel(key){
+      if(disposed)return;
+      versions.set(key,(versions.get(key)||0)+1);
+      pending.get(key)?.resolve({stale:true});
+      pending.delete(key);
+      if(activeKey===key&&onCancel)try{onCancel(key);}catch{}
+    },
     async close(){if(disposed)return;disposed=true;for(const item of pending.values())item.resolve({stale:true});pending.clear();await close();},
     get state(){return {running,pending:pending.size,closed:disposed};},
   };
@@ -50,12 +57,12 @@ function createProgressivePlanePump({calculate,publish,isCurrent=()=>true,onErro
     }
     return {request(input){pending=input;void drain();},get busy(){return running||!!pending;}};
   }
-  let running=false,pending=null,publishing=0,publishTail=Promise.resolve();
+  let running=false,pending=null,active=null,publishing=0,publishTail=Promise.resolve();
   const notifyIdle=()=>{if(!running&&!pending&&publishing===0&&isCurrent())onIdle();};
   async function drain(){
     if(running)return;running=true;
     try{while(pending&&isCurrent()){
-      const input=pending;pending=null;
+      const input=pending;pending=null;active=input;
       try{
         const result=await calculate(input);
         if(!isCurrent())break;
@@ -67,8 +74,9 @@ function createProgressivePlanePump({calculate,publish,isCurrent=()=>true,onErro
           finally{publishing--;notifyIdle();}
         });
       }catch(error){if(isCurrent())onError(error);}
+      finally{active=null;}
     }}finally{running=false;if(!isCurrent())pending=null;else notifyIdle();}
   }
-  return {request(input){pending=input;void drain();},get busy(){return running||!!pending||publishing>0;}};
+  return {request(input){pending=input;void drain();},get busy(){return running||!!pending||publishing>0;},get active(){return active;}};
 }
 module.exports={createLatestPlaneQueue,createProgressivePlanePump};

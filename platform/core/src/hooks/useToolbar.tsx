@@ -3,6 +3,43 @@ import { useSystem } from '../contextProviders/SystemProvider';
 import { ToolbarHookReturn } from './types';
 import { buildButtonCommands } from '../utils';
 
+type GridRefreshEntry = { count: number; unsubs: Array<{ unsubscribe: () => void }> };
+const gridRefreshSubscriptions = new WeakMap<object, Map<object, GridRefreshEntry>>();
+
+function subscribeSharedGridRefresh(toolbarService: any, viewportGridService: any) {
+  let byGrid = gridRefreshSubscriptions.get(toolbarService);
+  if (!byGrid) {
+    byGrid = new Map();
+    gridRefreshSubscriptions.set(toolbarService, byGrid);
+  }
+  let entry = byGrid.get(viewportGridService);
+  if (!entry) {
+    const events = [
+      viewportGridService.EVENTS.ACTIVE_VIEWPORT_ID_CHANGED,
+      viewportGridService.EVENTS.VIEWPORTS_READY,
+      viewportGridService.EVENTS.LAYOUT_CHANGED,
+    ];
+    entry = {
+      count: 0,
+      unsubs: events.map(event =>
+        viewportGridService.subscribe(event, ({ viewportId }) => {
+          viewportId = viewportId || viewportGridService.getActiveViewportId();
+          toolbarService.refreshToolbarState({ viewportId });
+        })
+      ),
+    };
+    byGrid.set(viewportGridService, entry);
+  }
+  entry.count += 1;
+  return () => {
+    entry.count -= 1;
+    if (entry.count <= 0) {
+      entry.unsubs.forEach(sub => sub.unsubscribe());
+      byGrid.delete(viewportGridService);
+    }
+  };
+}
+
 export function useToolbar({ buttonSection = 'primary' }: withAppTypes): ToolbarHookReturn {
   const { commandsManager, servicesManager } = useSystem();
   const { toolbarService, viewportGridService } = servicesManager.services;
@@ -49,23 +86,11 @@ export function useToolbar({ buttonSection = 'primary' }: withAppTypes): Toolbar
     };
   }, [toolbarService]);
 
-  // Effect to handle active viewportId change event
-  useEffect(() => {
-    const events = [
-      viewportGridService.EVENTS.ACTIVE_VIEWPORT_ID_CHANGED,
-      viewportGridService.EVENTS.VIEWPORTS_READY,
-      viewportGridService.EVENTS.LAYOUT_CHANGED,
-    ];
-
-    const subscriptions = events.map(event => {
-      return viewportGridService.subscribe(event, ({ viewportId }) => {
-        viewportId = viewportId || viewportGridService.getActiveViewportId();
-        toolbarService.refreshToolbarState({ viewportId });
-      });
-    });
-
-    return () => subscriptions.forEach(sub => sub.unsubscribe());
-  }, [viewportGridService, toolbarService]);
+  // Effect to handle active viewportId change event (shared across mounted toolbars)
+  useEffect(() => subscribeSharedGridRefresh(toolbarService, viewportGridService), [
+    viewportGridService,
+    toolbarService,
+  ]);
 
   // Action API for toolbar buttons
   const actions = useMemo(() => {

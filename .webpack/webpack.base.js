@@ -79,7 +79,7 @@ module.exports = (env, argv, { SRC_DIR, ENTRY }) => {
       // },
       //runtimeChunk: 'single',
       minimize: isProdBuild,
-      sideEffects: false,
+      sideEffects: true,
     },
     output: {
       // clean: true,

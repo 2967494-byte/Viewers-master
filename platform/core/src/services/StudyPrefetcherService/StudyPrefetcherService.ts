@@ -168,6 +168,9 @@ class StudyPrefetcherService extends PubSubService {
   }
 
   public onModeEnter(): void {
+    if (!this.config.enabled) {
+      return;
+    }
     this._addEventListeners();
   }
 
